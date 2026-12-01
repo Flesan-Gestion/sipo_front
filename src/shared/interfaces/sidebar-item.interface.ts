@@ -15,6 +15,7 @@ export interface SidebarItemChildrenInterface {
     name: string
     pathName: string
     sipoRolAdminOnly?: boolean
+    ocultoSupervisor?: boolean
     ocultoJefeTerreno?: boolean
     ocultoUsuarioObra?: boolean
 }

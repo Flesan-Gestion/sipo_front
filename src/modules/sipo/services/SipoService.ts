@@ -64,6 +64,16 @@ export class SipoService {
 		return response.data;
 	}
 
+	static async getEmpresasBuilder(params: {
+		rut: string;
+		uni: string;
+		dep: string;
+		cc: string;
+	}): Promise<ApiResponse<{ id: string; nombre: string; rut: string }[]>> {
+		const response = await axios.get(`${SipoService.url}/sipo/builder-empresas/`, { params });
+		return response.data;
+	}
+
 	static async getById(sipId: number): Promise<ApiResponse<SipoObraDetail>> {
 		const response = await axios.get(`${SipoService.url}/sipo/${sipId}/`);
 		return response.data;

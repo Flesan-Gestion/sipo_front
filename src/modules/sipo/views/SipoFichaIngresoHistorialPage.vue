@@ -30,7 +30,7 @@
 									@click="onExportExcel"
 								/>
 								<Button
-									v-if="!isJefeTerreno"
+									v-if="!isSupervisor"
 									label="Crear Nueva Ficha"
 									icon="pi pi-plus"
 									@click="router.push({ name: 'SipoFichaIngresoCreate' })"
@@ -154,7 +154,7 @@
 				>
 					<template #body="{ data }">
 						<div class="flex align-items-center justify-content-center gap-1">
-							<template v-if="isSupervisor">
+							<template v-if="esVistaTerreno">
 								<Button
 									v-if="esPendienteColaborador(data)"
 									icon="pi pi-qrcode"
@@ -170,8 +170,18 @@
 									severity="info"
 									text
 									rounded
-									v-tooltip.top="'Ver datos del colaborador'"
-									@click="onEditarFicha(data)"
+									v-tooltip.top="'Ver ficha'"
+									@click="onVerFicha(data)"
+								/>
+								<Button
+									v-if="data.canAprobar && esPendienteJefe(data)"
+									icon="pi pi-check"
+									severity="success"
+									text
+									rounded
+									:loading="aprobandoId === data.id"
+									v-tooltip.top="data.accionAprobarLabel"
+									@click="onAprobar(data)"
 								/>
 							</template>
 							<template v-else-if="esPendienteColaborador(data)">
@@ -200,7 +210,7 @@
 									severity="help"
 									text
 									rounded
-									v-tooltip.top="'Completar datos RRHH'"
+									v-tooltip.top="'Revisar y aprobar (RRHH)'"
 									@click="onEditarFicha(data)"
 								/>
 								<Button
@@ -302,6 +312,7 @@ import { RolesEnum } from '../../../shared/enums/roles.enum';
 import { ToastSeverityMessageEnum } from '../../../shared/interfaces/toast-message.interface';
 import { SipoFichasService } from '../services/SipoFichasService';
 import SipoFichaDetalleModal from '../components/SipoFichaDetalleModal.vue';
+import { avisoInduccionIrl } from '../utils/induccionIrl';
 import FlesanLoaderInline from '../../../components/FlesanLoaderInline.vue';
 
 interface FichaHistorialRow {
@@ -330,8 +341,8 @@ const security = useSecurityStore();
 const isSupervisor = computed(
 	() => Number(security.user?.sip_rol_id) === RolesEnum.SUPERVISOR
 );
-const isJefeTerreno = computed(
-	() => Number(security.user?.sip_rol_id) === RolesEnum.JEFE_TERRENO
+const esVistaTerreno = computed(
+	() => isSupervisor.value || Number(security.user?.sip_rol_id) === RolesEnum.JEFE_TERRENO
 );
 const isPageLoading = ref(false);
 const loading = ref(false);
@@ -579,8 +590,8 @@ const loadFichas = async (managePageLoader = true) => {
 			razonSocial: r.razon_social || r.razon_social_nombre || '',
 			razonSocialId: r.razon_social_id || '',
 			fechaIngreso: r.fecha_ingreso || '',
-			estado: r.estado || 'PENDIENTE_JEFE_TERRENO',
-			estadoLabel: r.estado_label || 'Pendiente Jefe de Terreno',
+			estado: r.estado || 'PENDIENTE_RRHH',
+			estadoLabel: r.estado_label || 'Pendiente RRHH',
 			canAprobar: Boolean(r.can_aprobar),
 			canEditar: Boolean(r.can_editar ?? isFichaEditable(r.estado)),
 			canRetroceder: Boolean(r.can_retroceder),
@@ -683,6 +694,8 @@ const onAprobar = (row: FichaHistorialRow) => {
 					'Aprobación',
 					`Ficha #${row.id} aprobada exitosamente por ${por}.`
 				);
+				const avisoInduccion = avisoInduccionIrl(res?.data);
+				if (avisoInduccion) global.utl.genCustomeToast(avisoInduccion.severidad, 'Inducción de seguridad', avisoInduccion.mensaje);
 				if (detalleId.value === row.id) {
 					detalleVisible.value = false;
 					detalleId.value = null;
@@ -705,7 +718,7 @@ const onAprobar = (row: FichaHistorialRow) => {
 const onRetroceder = (row: FichaHistorialRow) => {
 	global.utl.showConfirmation({
 		header: 'Retroceder aprobación',
-		message: `¿Retroceder la ficha #${row.id} a Pendiente Jefe de Terreno para volver a aprobarla?`,
+		message: `¿Retroceder la ficha #${row.id} a Pendiente RRHH para volver a aprobarla?`,
 		labelAccept: 'Sí, retroceder',
 		labelReject: 'Cancelar',
 		accept: async () => {
@@ -718,7 +731,7 @@ const onRetroceder = (row: FichaHistorialRow) => {
 				global.utl.genCustomeToast(
 					ToastSeverityMessageEnum.SUCCESS,
 					'Retroceso',
-					`Ficha #${row.id} regresó a Pendiente Jefe de Terreno.`
+					`Ficha #${row.id} regresó a Pendiente RRHH.`
 				);
 				await loadFichas(false);
 			} catch (err: any) {

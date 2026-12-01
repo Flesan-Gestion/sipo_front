@@ -42,16 +42,14 @@ const beforeEachGuard: NavigationGuardWithThis<undefined> = async (to, from, nex
         'SipoDetail',
         'SipoUsuarios',
         'SipoConfigCargos',
+        'SipoConfigRangosSueldo',
     ];
     if (esSoloFichas && rutasBloqueadasSoloFichas.includes(String(to.name || ''))) {
         next({ name: 'SipoFichaIngresoHistorial' });
         return;
     }
 
-    if (
-        rolId === RolesEnum.JEFE_TERRENO &&
-        ['SipoFichaIngresoCreate', 'SipoFichaIngresoEdit'].includes(String(to.name || ''))
-    ) {
+    if (rolId === RolesEnum.SUPERVISOR && to.name === 'SipoFichaIngresoCreate') {
         next({ name: 'SipoFichaIngresoHistorial' });
         return;
     }

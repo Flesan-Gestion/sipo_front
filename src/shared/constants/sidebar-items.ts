@@ -25,7 +25,7 @@ export const SidebarItems: SidebarItemInterface[] = [
             {
                 name: 'Crear Nueva Ficha',
                 pathName: 'SipoFichaIngresoCreate',
-                ocultoJefeTerreno: true,
+                ocultoSupervisor: true,
                 ocultoUsuarioObra: true,
             },
             {
@@ -51,6 +51,11 @@ export const SidebarItems: SidebarItemInterface[] = [
             {
                 name: 'Cargos y Horarios',
                 pathName: 'SipoConfigCargos',
+                sipoRolAdminOnly: true,
+            },
+            {
+                name: 'Sueldos por Cargo',
+                pathName: 'SipoConfigRangosSueldo',
                 sipoRolAdminOnly: true,
             }
         ]

@@ -1,5 +1,11 @@
 import axios from 'axios';
 import { ApiResponse } from '../../../shared/interfaces/api-response.interface';
+import { SipoRangoSueldo } from './SipoFichasService';
+
+export interface SipoRangoSueldoPayload {
+	cargo: string;
+	sueldo: number;
+}
 
 export interface SipoConfigEmpresa {
 	id: string;
@@ -97,6 +103,34 @@ export class SipoConfigCargosService {
 		external_code: string;
 	}): Promise<ApiResponse<{ ok: boolean }>> {
 		const response = await axios.put(`${SipoConfigCargosService.url}/sipo/config/horarios/`, payload);
+		return response.data;
+	}
+
+	static async getRangosSueldo(): Promise<
+		ApiResponse<{ rangos: SipoRangoSueldo[]; catalogo: SipoConfigCargoCatalogo[] }>
+	> {
+		const response = await axios.get(`${SipoConfigCargosService.url}/sipo/config/rangos-sueldo/`);
+		return response.data;
+	}
+
+	static async createRangoSueldo(payload: SipoRangoSueldoPayload): Promise<ApiResponse<SipoRangoSueldo>> {
+		const response = await axios.post(`${SipoConfigCargosService.url}/sipo/config/rangos-sueldo/`, payload);
+		return response.data;
+	}
+
+	static async updateRangoSueldo(
+		id: number,
+		payload: SipoRangoSueldoPayload
+	): Promise<ApiResponse<SipoRangoSueldo>> {
+		const response = await axios.put(
+			`${SipoConfigCargosService.url}/sipo/config/rangos-sueldo/${id}/`,
+			payload
+		);
+		return response.data;
+	}
+
+	static async deleteRangoSueldo(id: number): Promise<ApiResponse<{ id: number; deleted: boolean }>> {
+		const response = await axios.delete(`${SipoConfigCargosService.url}/sipo/config/rangos-sueldo/${id}/`);
 		return response.data;
 	}
 }

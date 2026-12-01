@@ -14,7 +14,7 @@
 				</h2>
 			</div>
 
-			<section v-show="paso === 'rrhh' && !isSupervisor" class="ficha-section border-1 border-300 border-round bg-white p-3">
+			<section v-show="paso === 'rrhh' && !esVistaTerreno" class="ficha-section border-1 border-300 border-round bg-white p-3">
 				<h3 class="ficha-section__title">
 					1. Datos a completar por Recursos Humanos y Área Solicitante
 				</h3>
@@ -41,7 +41,7 @@
 						</small>
 					</div>
 					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">(*) Obra</label>
+						<label class="font-semibold text-sm">(*) Ubicación</label>
 						<Dropdown
 							v-model="form.seccion1.obra"
 							:options="obraOptions"
@@ -49,7 +49,7 @@
 							optionValue="value"
 							filter
 							showClear
-							placeholder="Seleccionar obra"
+							placeholder="Seleccionar ubicación"
 							:class="fc('obra')"
 							:disabled="!form.seccion1.razonSocial"
 						/>
@@ -70,7 +70,7 @@
 						/>
 					</div>
 					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">(*) Jefe Directo</label>
+						<label class="font-semibold text-sm">(*) Jefe de Terreno</label>
 						<Dropdown
 							v-model="form.seccion1.jefeUserId"
 							:options="jefesOptions"
@@ -93,10 +93,8 @@
 							v-model="form.seccion1.correoAdminObra"
 							type="email"
 							:class="fc('correoAdminObra', emailErrors.correoAdminObra)"
-							:disabled="validatingEmail.correoAdminObra"
-							placeholder="correo@empresa.cl"
-							@input="clearEmailError('correoAdminObra')"
-							@blur="validateEmailField('correoAdminObra', form.seccion1.correoAdminObra)"
+							disabled
+							placeholder="Se completa al elegir jefe de terreno"
 						/>
 						<small v-if="validatingEmail.correoAdminObra" class="text-xs text-color-secondary block mt-1">
 							Verificando correo...
@@ -122,10 +120,31 @@
 			</section>
 
 			<section
-				v-show="paso === 'supervisor' || paso === 'colaborador' || (paso === 'rrhh' && !isSupervisor)"
+				v-show="paso === 'inicial' || paso === 'colaborador' || (paso === 'rrhh' && !esVistaTerreno)"
 				class="ficha-section border-1 border-300 border-round bg-white p-3"
 			>
-				<h3 class="ficha-section__title">Datos a completar por Supervisor</h3>
+				<h3 class="ficha-section__title">Datos a completar por Jefe de Terreno</h3>
+				<div v-if="isJefeTerreno" class="grid mb-2">
+					<div class="col-12 md:col-6">
+						<span class="text-color-secondary text-sm">Razón Social</span>
+						<div>{{ datosTerreno.razonSocial || 'Lo completará RRHH' }}</div>
+					</div>
+					<div class="col-12 md:col-6">
+						<span class="text-color-secondary text-sm">Centro de Costo</span>
+						<div>{{ datosTerreno.centroCosto || 'Lo completará RRHH' }}</div>
+					</div>
+					<div class="col-12 md:col-6">
+						<span class="text-color-secondary text-sm">Jefe de Terreno</span>
+						<div>{{ datosTerreno.jefe || '—' }}</div>
+					</div>
+					<div class="col-12 md:col-6">
+						<span class="text-color-secondary text-sm">Horario</span>
+						<div>{{ labelOf(horarioOptions, form.seccion3.horario) || form.seccion3.horario || '—' }}</div>
+					</div>
+					<div v-if="datosTerreno.aviso" class="col-12 py-0">
+						<Message severity="warn" :closable="false" class="m-0">{{ datosTerreno.aviso }}</Message>
+					</div>
+				</div>
 				<div class="grid formgrid p-fluid">
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Cargo</label>
@@ -139,13 +158,13 @@
 							placeholder="Seleccionar cargo"
 							:class="fc('cargo')"
 							:loading="loadingCargos"
-							:disabled="bloqueoCamposSupervisor"
+							:disabled="bloqueoCamposInicial"
 							emptyMessage="Sin cargos disponibles"
 						/>
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Fecha de ingreso</label>
-						<Calendar v-model="form.seccion1.fechaIngreso" dateFormat="dd-mm-yy" :class="fc('fechaIngreso')" showIcon :disabled="bloqueoCamposSupervisor" />
+						<Calendar v-model="form.seccion1.fechaIngreso" dateFormat="dd-mm-yy" :class="fc('fechaIngreso')" showIcon :disabled="bloqueoCamposInicial" />
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Correo Electrónico del Colaborador</label>
@@ -154,7 +173,7 @@
 							type="email"
 							:class="fc('correoColaborador')"
 							placeholder="correo@empresa.cl"
-							:disabled="bloqueoCamposSupervisor"
+							:disabled="bloqueoCamposInicial"
 						/>
 					</div>
 					<div class="field col-12 md:col-6">
@@ -167,11 +186,9 @@
 							:min="0"
 							:max="SUELDO_MAX"
 							:class="fc('sueldoLiquido', sueldoError)"
-							:disabled="bloqueoCamposSupervisor"
-							@update:modelValue="onSueldoChange"
+							disabled
 						/>
 						<small v-if="sueldoError" class="p-error block mt-1">{{ sueldoError }}</small>
-						<small v-else class="text-color-secondary block mt-1">Mínimo $585.000</small>
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Tipo de contrato</label>
@@ -181,23 +198,23 @@
 							optionLabel="label"
 							optionValue="value"
 							:class="fc('tipoContrato')"
-							:disabled="bloqueoCamposSupervisor"
+							:disabled="bloqueoCamposInicial"
 							@change="onTipoContratoChange"
 						/>
 					</div>
 					<div v-if="isObraFaena" class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) HITO</label>
-						<InputText v-model="hitoTexto" :class="fc('hitoTexto')" :disabled="bloqueoCamposSupervisor" />
+						<InputText v-model="hitoTexto" :class="fc('hitoTexto')" :disabled="bloqueoCamposInicial" />
 					</div>
 					<div v-if="isObraFaena" class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Fecha de término HITO</label>
-						<Calendar v-model="fechaTerminoHito" dateFormat="dd-mm-yy" showIcon :class="fc('fechaTerminoHito')" :disabled="bloqueoCamposSupervisor" />
+						<Calendar v-model="fechaTerminoHito" dateFormat="dd-mm-yy" showIcon :class="fc('fechaTerminoHito')" :disabled="bloqueoCamposInicial" />
 					</div>
 					<div v-if="isPlazoFijo" class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Fecha término plazo fijo</label>
-						<Calendar v-model="plazoFijoFecha" dateFormat="dd-mm-yy" showIcon :class="fc('plazoFijoFecha')" :disabled="bloqueoCamposSupervisor" />
+						<Calendar v-model="plazoFijoFecha" dateFormat="dd-mm-yy" showIcon :class="fc('plazoFijoFecha')" :disabled="bloqueoCamposInicial" />
 					</div>
-					<div class="field col-12 md:col-6">
+					<div v-if="!isJefeTerreno" class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">(*) Horario de trabajo</label>
 						<Dropdown
 							v-model="form.seccion3.horario"
@@ -207,21 +224,20 @@
 							filter
 							placeholder="Seleccionar horario"
 							:class="fc('horario')"
-							showClear
-							:disabled="bloqueoCamposSupervisor"
+							disabled
 							:loading="loadingHorarios"
 							emptyMessage="Sin horarios disponibles"
 						/>
 					</div>
 					<div class="field col-12">
 						<label class="font-semibold text-sm">Observaciones</label>
-						<Textarea v-model="form.seccion3.observaciones" rows="4" class="w-full" autoResize :disabled="bloqueoCamposSupervisor" />
+						<Textarea v-model="form.seccion3.observaciones" rows="4" class="w-full" autoResize :disabled="bloqueoCamposInicial" />
 					</div>
 				</div>
 			</section>
 
 		<section v-show="paso === 'enlace'" class="ficha-section border-1 border-300 border-round bg-white p-4">
-			<h3 class="ficha-section__title">Datos ingresados por el Supervisor</h3>
+			<h3 class="ficha-section__title">Datos ingresados por el Jefe de Terreno</h3>
 
 			<ol class="enlace-timeline list-none p-0 mx-auto mb-4">
 				<li
@@ -274,7 +290,7 @@
 						:disabled="!form.seccion1.correoColaborador"
 						@click="reenviarInvitacion"
 					/>
-					<Button label="Volver" severity="secondary" outlined size="small" @click="paso = 'supervisor'" />
+					<Button label="Volver" severity="secondary" outlined size="small" @click="paso = 'inicial'" />
 				</div>
 				<div class="enlace-envio text-center">
 					<small class="text-color-secondary">
@@ -288,20 +304,24 @@
 		</section>
 
 		<section
-			v-show="(!isSupervisor && paso === 'rrhh') || (isSupervisor && paso === 'colaborador')"
+			v-show="(!esVistaTerreno && paso === 'rrhh') || (esVistaTerreno && paso === 'colaborador')"
 			class="ficha-section border-1 border-300 border-round bg-white p-3"
 		>
 			<div class="flex align-items-center justify-content-between mb-2 gap-2 flex-wrap">
 				<h3 class="ficha-section__title m-0">2. Datos del Nuevo Colaborador</h3>
 				<Button
-					v-if="!isSupervisor"
+					v-if="!esVistaTerreno"
 					label="Escanear Cédula"
 					icon="pi pi-id-card"
 					size="small"
 					@click="qrScannerVisible = true"
 				/>
 			</div>
-			<fieldset :disabled="isSupervisor" class="ficha-fieldset-readonly border-none p-0 m-0">
+			<fieldset
+				:disabled="esVistaTerreno"
+				class="border-none p-0 m-0"
+				:class="{ 'ficha-fieldset-readonly': esVistaTerreno }"
+			>
 			<div class="grid formgrid p-fluid">
 					<div class="field col-12 md:col-4">
 						<label class="font-semibold text-sm">(*) Nombres</label>
@@ -354,14 +374,10 @@
 					</div>
 					<div class="field col-12 md:col-4">
 						<label class="font-semibold text-sm">(*) Fecha de Nacimiento</label>
-						<Calendar
+						<SipoFechaNacimientoCalendar
 							v-model="form.seccion2.fechaNacimiento"
-							dateFormat="dd-mm-yy"
-							:class="fc('fechaNacimiento')"
-							showIcon
-							:maxDate="maxFechaNacimiento"
-							@date-select="onFechaNacimientoChange"
-							@blur="onFechaNacimientoChange"
+							:inputClass="fc('fechaNacimiento')"
+							@update:modelValue="onFechaNacimientoChange"
 						/>
 						<small class="text-color-secondary block mt-1">Solo mayores de 18 años</small>
 					</div>
@@ -599,12 +615,63 @@
 							:class="fc('numeroCuenta')"
 						/>
 					</div>
+					<div class="col-12 mt-2">
+						<span class="font-semibold text-sm">Para la inducción de seguridad</span>
+						<small class="block text-color-secondary">El portal se lo pide a la persona; aquí se puede completar o corregir.</small>
+					</div>
+					<div class="field col-12 md:col-4">
+						<label class="font-semibold text-sm">Contacto de emergencia</label>
+						<InputText v-model="form.seccion2.emergenciaNombre" maxlength="150" class="w-full" />
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">Parentesco</label>
+						<InputText v-model="form.seccion2.emergenciaParentesco" maxlength="50" class="w-full" />
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">Celular de emergencia</label>
+						<div class="flex w-full telefono-input-group">
+							<span class="telefono-prefix">569</span>
+							<InputText
+								:value="form.seccion2.emergenciaTelefono"
+								:class="['w-full', 'telefono-input', { 'p-invalid': fieldErrors.emergenciaTelefono }]"
+								inputmode="numeric"
+								maxlength="8"
+								placeholder="12345678"
+								@input="onEmergenciaTelefonoInput"
+							/>
+						</div>
+						<small v-if="fieldErrors.emergenciaTelefono" class="p-error">{{ fieldErrors.emergenciaTelefono }}</small>
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">Talla de overol</label>
+						<Dropdown
+							v-model="form.seccion2.tallaOverol"
+							:options="TALLAS_OVEROL_OPTIONS"
+							optionLabel="label"
+							optionValue="value"
+							placeholder="Seleccionar"
+							class="w-full"
+							showClear
+						/>
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">N° de calzado</label>
+						<Dropdown
+							v-model="form.seccion2.numeroCalzado"
+							:options="NUMEROS_CALZADO_OPTIONS"
+							optionLabel="label"
+							optionValue="value"
+							placeholder="Seleccionar"
+							class="w-full"
+							showClear
+						/>
+					</div>
 				</div>
 			</fieldset>
 			</section>
 
 			<section
-				v-show="(!isSupervisor && paso === 'rrhh') || (isSupervisor && paso === 'colaborador')"
+				v-show="(!esVistaTerreno && paso === 'rrhh') || (esVistaTerreno && paso === 'colaborador')"
 				class="ficha-section border-1 border-300 border-round bg-white p-3"
 			>
 				<h3 class="ficha-section__title">Documentos del colaborador</h3>
@@ -636,7 +703,7 @@
 					@click="router.push({ name: 'SipoFichaIngresoHistorial' })"
 				/>
 				<Button
-					v-if="paso === 'supervisor' && (isSupervisor || !isEditMode)"
+					v-if="paso === 'inicial' && (esVistaTerreno || !isEditMode)"
 					label="Siguiente"
 					icon="pi pi-arrow-right"
 					iconPos="right"
@@ -645,13 +712,13 @@
 					@click="generarEnlaceCandidato"
 				/>
 				<Button
-					v-if="paso === 'rrhh' && puedeEnviarJefe && !isSupervisor"
-					label="Enviar a Jefe de Terreno"
-					icon="pi pi-send"
+					v-if="paso === 'rrhh' && puedeAprobarRrhh && !esVistaTerreno"
+					label="Aprobar ficha"
+					icon="pi pi-check"
 					severity="success"
 					:loading="saving"
 					:disabled="isSavingBlocked"
-					@click="enviarAJefe"
+					@click="aprobarFichaRrhh"
 				/>
 			</div>
 		</div>
@@ -693,31 +760,50 @@ import {
 } from '../../../shared/interfaces/toast-message.interface';
 import { formatRut, filterRutInput, isValidRut } from '../../../utils/formatRut';
 import { SipoService } from '../services/SipoService';
-import { SipoFichasService } from '../services/SipoFichasService';
+import {
+	SipoContextoJefeTerreno,
+	SipoFichasService,
+	SipoRangoSueldo,
+} from '../services/SipoFichasService';
+import { avisoInduccionIrl } from '../utils/induccionIrl';
 import { SipoConfigCargosService } from '../services/SipoConfigCargosService';
-import { SipoMaestroEmpresa, TRATAMIENTO_OPTIONS, GENERO_OPTIONS, TIPO_CONTRATO_OPTIONS, EXTERNAL_CODE_PAIS_CHILE, EXTERNAL_CODE_PAIS_GRUPO_2, normalizeGeneroValue } from '../sipoConstants';
+import { formatMontoCl } from '../../../utils/formatters';
+import { SipoMaestroEmpresa, TRATAMIENTO_OPTIONS, GENERO_OPTIONS, TIPO_CONTRATO_OPTIONS, EXTERNAL_CODE_PAIS_CHILE, EXTERNAL_CODE_PAIS_GRUPO_2, normalizeGeneroValue, TALLAS_OVEROL_OPTIONS, NUMEROS_CALZADO_OPTIONS, digitosCelular, telefonoEmergenciaValido } from '../sipoConstants';
 
 const JUBILADO_OPTIONS = [
 	{ label: 'Sí', value: true },
 	{ label: 'No', value: false },
 ];
 import SipoQrScannerModal, { type CedulaData } from '../components/SipoQrScannerModal.vue';
+import SipoFechaNacimientoCalendar from '../components/SipoFechaNacimientoCalendar.vue';
 import { formatPersonName, missingCedulaFields } from '../utils/parseCedulaAnverso';
 import { findOptionValue } from '../utils/mapFichaToCandidato';
 import logoGrupoFicha from '../../../assets/img/logo_grupo_flesan.png';
 
 const qrScannerVisible = ref(false);
 const generandoQr = ref(false);
-const paso = ref<'supervisor' | 'enlace' | 'rrhh' | 'colaborador'>('supervisor');
+const paso = ref<'inicial' | 'enlace' | 'rrhh' | 'colaborador'>('inicial');
 const security = useSecurityStore();
-const isSupervisor = computed(
-	() => Number(security.user?.sip_rol_id) === RolesEnum.SUPERVISOR
+const isJefeTerreno = computed(
+	() => Number(security.user?.sip_rol_id) === RolesEnum.JEFE_TERRENO
 );
-const bloqueoCamposSupervisor = computed(() =>
-	isSupervisor.value ? paso.value !== 'supervisor' : paso.value === 'rrhh'
+const esVistaTerreno = computed(
+	() => isJefeTerreno.value || Number(security.user?.sip_rol_id) === RolesEnum.SUPERVISOR
+);
+const bloqueoCamposInicial = computed(() =>
+	esVistaTerreno.value ? paso.value !== 'inicial' : paso.value === 'rrhh'
 );
 const fichaEstado = ref('');
-const puedeEnviarJefe = computed(() => fichaEstado.value === 'PENDIENTE_RRHH');
+const puedeAprobarRrhh = computed(() => fichaEstado.value === 'PENDIENTE_RRHH');
+const datosTerreno = reactive({ razonSocial: '', centroCosto: '', jefe: '', aviso: '' });
+const rangosSueldo = ref<SipoRangoSueldo[]>([]);
+const normalizarCargo = (value: unknown) =>
+	String(value || '').trim().replace(/\s+/g, ' ').toUpperCase();
+const rangoCargo = computed(() => {
+	const cargo = normalizarCargo(form.seccion1.cargo);
+	if (!cargo) return null;
+	return rangosSueldo.value.find((r) => r.cargo === cargo) || null;
+});
 const enlaceVisible = ref(false);
 const enlaceUrl = ref('');
 const enlaceQr = ref('');
@@ -743,15 +829,15 @@ const enlaceTimeline = computed(() => {
 		return 'pending';
 	};
 	return [
-		{ key: 'supervisor', n: 1, label: 'Supervisor', status: statusOf(0) },
+		{ key: 'inicial', n: 1, label: 'Jefe de Terreno', status: statusOf(0) },
 		{ key: 'colaborador', n: 2, label: 'Colaborador', status: statusOf(1) },
 		{ key: 'rrhh', n: 3, label: 'RRHH', status: statusOf(2) },
-		{ key: 'jefe', n: 4, label: 'Jefe', status: statusOf(3) },
 	];
 });
 
 const SUELDO_MIN = 585_000;
 const SUELDO_MAX = 99_999_999;
+const HORARIO_FIJO = 'PHT00063';
 const TELEFONO_PREFIX = '569';
 const ALLOWED_EXT = new Set(['pdf', 'png', 'jpg', 'jpeg', 'webp']);
 const MAX_MB = 4;
@@ -880,13 +966,18 @@ const form = reactive({
 		banco: null as string | null,
 		metodoPago: null as string | null,
 		numeroCuentaBancaria: '',
+		emergenciaNombre: '',
+		emergenciaParentesco: '',
+		emergenciaTelefono: '',
+		tallaOverol: null as string | null,
+		numeroCalzado: null as number | null,
 	},
 	seccion3: {
 		sueldoLiquido: null as number | null,
 		diasContrato: null as number | null,
 		cuentaGasto: null as string | null,
 		tipoContrato: 'Plazo Fijo' as string,
-		horario: null as string | null,
+		horario: HORARIO_FIJO as string | null,
 		documentos: {
 			comprobanteDomicilio: null as string | null,
 			certificadoTitulo: null as string | null,
@@ -998,6 +1089,12 @@ const validateRequiredFields = (): boolean => {
 	];
 	for (const [key, value] of checks) {
 		if (!markRequired(key, value)) ok = false;
+	}
+	if (s2.emergenciaTelefono.trim() && !telefonoEmergenciaValido(s2.emergenciaTelefono)) {
+		fieldErrors.emergenciaTelefono = 'Son los 8 dígitos que siguen al 569.';
+		ok = false;
+	} else {
+		delete fieldErrors.emergenciaTelefono;
 	}
 	if (showNacionalidadExt.value) {
 		if (!markRequired('nacionalidadExt', s2.nacionalidadExt)) ok = false;
@@ -1412,6 +1509,12 @@ const onTelefonoInput = (event: Event) => {
 		: '';
 };
 
+/** Celular de emergencia: como el de la persona, solo los 8 dígitos que siguen al 569 (se guarda «569XXXXXXXX»). */
+const onEmergenciaTelefonoInput = (event: Event) => {
+	const target = event.target as HTMLInputElement;
+	form.seccion2.emergenciaTelefono = target.value.replace(/\D/g, '').slice(0, 8);
+};
+
 const soloGrupo2 = (lista: SipoMaestroEmpresa[] | undefined) =>
 	(lista || []).filter((e) => e.external_code_pais === EXTERNAL_CODE_PAIS_GRUPO_2);
 
@@ -1509,7 +1612,11 @@ const loadCandidatoMaestros = async () => {
 	const response = await SipoService.getCandidatoMaestros();
 	if (response?.status === 200 && response.data) {
 		Object.assign(maestros, response.data);
-		if (!cargos.value.length && Array.isArray(response.data.cargos)) {
+		if (
+			!isJefeTerreno.value &&
+			!cargos.value.length &&
+			Array.isArray(response.data.cargos)
+		) {
 			cargos.value = response.data.cargos;
 		}
 	}
@@ -1561,11 +1668,6 @@ const ensureHorarioOption = (
 
 const onRazonSocialChange = async () => {
 	const cargoPrev = form.seccion1.cargo;
-	const horarioPrev = form.seccion3.horario;
-	const horarioLabelPrev =
-		labelOf(horarioOptions.value, horarioPrev) ||
-		labelOf(maestros.horarios, horarioPrev) ||
-		null;
 
 	form.seccion1.obra = null;
 	form.seccion1.centroCosto = null;
@@ -1591,16 +1693,11 @@ const onRazonSocialChange = async () => {
 		horariosEmpresa.value = [];
 	}
 	form.seccion1.cargo = ensureCargoOption(cargoPrev);
-	form.seccion3.horario = ensureHorarioOption(horarioPrev, horarioLabelPrev);
+	form.seccion3.horario = ensureHorarioOption(HORARIO_FIJO);
 };
 
 const loadHorariosEmpresa = async (empresaId: string) => {
 	loadingHorarios.value = true;
-	const horarioPrev = form.seccion3.horario;
-	const horarioLabelPrev =
-		labelOf(horarioOptions.value, horarioPrev) ||
-		labelOf(maestros.horarios, horarioPrev) ||
-		null;
 	try {
 		const response = await SipoConfigCargosService.getHorarios(empresaId);
 		if (response?.status === 200) {
@@ -1622,9 +1719,7 @@ const loadHorariosEmpresa = async (empresaId: string) => {
 	} catch {
 		horariosEmpresa.value = [];
 	} finally {
-		if (horarioPrev) {
-			form.seccion3.horario = ensureHorarioOption(horarioPrev, horarioLabelPrev);
-		}
+		form.seccion3.horario = ensureHorarioOption(HORARIO_FIJO);
 		loadingHorarios.value = false;
 	}
 };
@@ -1635,19 +1730,25 @@ const onCentroCostoChange = () => {
 	form.seccion1.jefeNombre = null;
 	form.seccion1.jefeCorreo = null;
 	form.seccion1.correoJefeDirecto = '';
+	form.seccion1.correoAdminObra = '';
 	clearEmailError('correoJefeDirecto');
+	clearEmailError('correoAdminObra');
 	void loadJefes();
 };
 
 const onJefeChange = () => {
 	const uid = String(form.seccion1.jefeUserId || '');
 	const item = jefesOptions.value.find((j) => j.user_id === uid);
+	const correo = item?.correo || '';
 	form.seccion1.jefeNombre = item?.nombre || null;
-	form.seccion1.jefeCorreo = item?.correo || null;
-	form.seccion1.correoJefeDirecto = item?.correo || '';
+	form.seccion1.jefeCorreo = correo || null;
+	form.seccion1.correoJefeDirecto = correo;
+	form.seccion1.correoAdminObra = correo;
 	clearEmailError('correoJefeDirecto');
-	if (form.seccion1.correoJefeDirecto) {
-		void validateEmailField('correoJefeDirecto', form.seccion1.correoJefeDirecto);
+	clearEmailError('correoAdminObra');
+	if (correo) {
+		void validateEmailField('correoJefeDirecto', correo);
+		void validateEmailField('correoAdminObra', correo);
 	}
 };
 
@@ -1657,7 +1758,7 @@ const ensureJefeOption = () => {
 	if (jefesOptions.value.some((j) => j.user_id === uid)) return;
 	const nombre = String(form.seccion1.jefeNombre || '').trim();
 	const correo = String(form.seccion1.jefeCorreo || '').trim();
-	const label = nombre && correo ? `${nombre} (${correo})` : nombre || correo || uid;
+	const label = nombre || correo || uid;
 	jefesOptions.value = [{ user_id: uid, nombre, correo, label }, ...jefesOptions.value];
 };
 
@@ -1668,7 +1769,12 @@ const loadJefes = async () => {
 	loadingJefes.value = true;
 	try {
 		const response = await SipoService.getPersonalPlanta(cc);
-		if (response?.status === 200) jefesOptions.value = response.data || [];
+		if (response?.status === 200) {
+			jefesOptions.value = (response.data || []).map((j: any) => ({
+				...j,
+				label: String(j.nombre || j.label || j.user_id || '').replace(/\s*\([^)]*@[^)]*\)\s*$/, '').trim() || j.label,
+			}));
+		}
 	} finally {
 		loadingJefes.value = false;
 		ensureJefeOption();
@@ -1686,16 +1792,23 @@ const onCiudadChange = () => {
 
 const onSueldoChange = (value: number | null) => {
 	sueldoError.value = '';
-	if (value == null) return;
-	if (value > SUELDO_MAX) {
-		form.seccion3.sueldoLiquido = SUELDO_MAX;
-		sueldoError.value = `El sueldo no puede superar $${SUELDO_MAX.toLocaleString('es-CL')}.`;
+	if (bloqueoCamposInicial.value) return;
+	if (form.seccion1.cargo && !rangoCargo.value) {
+		sueldoError.value = 'Sin sueldo definido para este cargo.';
 		return;
 	}
+	if (value == null) return;
 	if (value < SUELDO_MIN) {
 		sueldoError.value = 'El monto Líquido Pactado no puede ser menor a 585.000 pesos';
 	}
 };
+
+watch([() => form.seccion1.cargo, rangosSueldo, paso], () => {
+	if (bloqueoCamposInicial.value) return;
+	const rango = rangoCargo.value;
+	form.seccion3.sueldoLiquido = rango ? rango.sueldo : null;
+	onSueldoChange(form.seccion3.sueldoLiquido);
+});
 
 const onFileSelected = (event: Event, docType: DocKey) => {
 	const input = event.target as HTMLInputElement;
@@ -1781,7 +1894,7 @@ const labelOf = (options: any[] | undefined, value: unknown) => {
 	return found?.label || String(value);
 };
 
-const buildFichaFormData = (soloSupervisor = false) => {
+const buildFichaFormData = (soloInicial = false) => {
 	const fd = new FormData();
 	const s1 = form.seccion1;
 	const s2 = form.seccion2;
@@ -1805,7 +1918,7 @@ const buildFichaFormData = (soloSupervisor = false) => {
 	appendField(fd, 'jefe_user_id', s1.jefeUserId);
 	appendField(fd, 'jefe_nombre', s1.jefeNombre);
 	appendField(fd, 'jefe_correo', s1.jefeCorreo);
-	if (soloSupervisor) appendField(fd, 'solo_supervisor', '1');
+	if (soloInicial) appendField(fd, 'solo_supervisor', '1');
 
 	appendField(fd, 'nombres', s2.nombres.trim());
 	appendField(fd, 'apellido_paterno', s2.apellidoPaterno.trim());
@@ -1835,6 +1948,11 @@ const buildFichaFormData = (soloSupervisor = false) => {
 	appendField(fd, 'banco', labelOf(maestros.bancos, s2.banco));
 	appendField(fd, 'metodo_pago', labelOf(maestros.metodos_pago, s2.metodoPago) || s2.metodoPago);
 	appendField(fd, 'numero_cuenta', s2.numeroCuentaBancaria.trim());
+	appendField(fd, 'emergencia_nombre', s2.emergenciaNombre.trim());
+	appendField(fd, 'emergencia_parentesco', s2.emergenciaParentesco.trim());
+	appendField(fd, 'emergencia_telefono', s2.emergenciaTelefono.trim() ? `${TELEFONO_PREFIX}${s2.emergenciaTelefono.trim()}` : '');
+	appendField(fd, 'talla_overol', s2.tallaOverol);
+	appendField(fd, 'numero_calzado', s2.numeroCalzado);
 
 	appendField(fd, 'sueldo_liquido', s3.sueldoLiquido);
 	appendField(fd, 'dias_contrato', calcDiasContrato() || s3.diasContrato);
@@ -1903,11 +2021,16 @@ const resetFormAfterSave = () => {
 	form.seccion2.banco = null;
 	form.seccion2.metodoPago = null;
 	form.seccion2.numeroCuentaBancaria = '';
+	form.seccion2.emergenciaNombre = '';
+	form.seccion2.emergenciaParentesco = '';
+	form.seccion2.emergenciaTelefono = '';
+	form.seccion2.tallaOverol = null;
+	form.seccion2.numeroCalzado = null;
 	form.seccion3.sueldoLiquido = null;
 	form.seccion3.diasContrato = null;
 	form.seccion3.cuentaGasto = resolveDefaultCuentaGasto();
 	form.seccion3.tipoContrato = 'Plazo Fijo';
-	form.seccion3.horario = null;
+	form.seccion3.horario = HORARIO_FIJO;
 	form.seccion3.documentos.comprobanteDomicilio = null;
 	form.seccion3.documentos.certificadoTitulo = null;
 	form.seccion3.documentos.certificadoAfp = null;
@@ -1923,7 +2046,7 @@ const resetFormAfterSave = () => {
 	Object.keys(docErrors).forEach((k) => delete docErrors[k]);
 };
 
-const validateSupervisor = (): boolean => {
+const validateInicial = (): boolean => {
 	clearFieldErrors();
 	let ok = true;
 	const s1 = form.seccion1;
@@ -1968,8 +2091,12 @@ const detenerPollFicha = () => {
 
 const generarEnlaceCandidato = async () => {
 	onSueldoChange(form.seccion3.sueldoLiquido);
-	if (!validateSupervisor()) {
+	if (!validateInicial()) {
 		showObligatoriosToast();
+		return;
+	}
+	if (sueldoError.value) {
+		global.utl.genCustomeToast(ToastSeverityMessageEnum.WARN, 'Ficha de Ingreso', sueldoError.value);
 		return;
 	}
 	generandoQr.value = true;
@@ -2007,11 +2134,11 @@ const generarEnlaceCandidato = async () => {
 			if (data?.estado === 'PENDIENTE_RRHH') {
 				await fillFormFromFicha(data);
 				detenerPollFicha();
-				if (isSupervisor.value) {
+				if (esVistaTerreno.value) {
 					global.utl.genCustomeToast(
 						ToastSeverityMessageEnum.SUCCESS,
 						'Ficha de Ingreso',
-						'El colaborador envió sus datos.'
+						'El colaborador completó sus datos. Solo falta que RRHH apruebe la ficha.'
 					);
 				} else {
 					paso.value = 'rrhh';
@@ -2078,7 +2205,7 @@ watch(paso, (value) => {
 	if (value !== 'enlace') detenerPollFicha();
 });
 
-const enviarAJefe = async () => {
+const aprobarFichaRrhh = async () => {
 	onSueldoChange(form.seccion3.sueldoLiquido);
 	if (isSavingBlocked.value || !validateRequiredFields()) {
 		showObligatoriosToast();
@@ -2103,17 +2230,19 @@ const enviarAJefe = async () => {
 		}
 		const aprob = await SipoFichasService.aprobar(id);
 		if (aprob?.status !== 200) {
-			throw { response: { data: { message: (aprob as any)?.detail || 'No se pudo enviar al jefe de terreno.' } } };
+			throw { response: { data: { message: (aprob as any)?.detail || 'No se pudo aprobar la ficha.' } } };
 		}
-		fichaEstado.value = 'PENDIENTE_JEFE_TERRENO';
+		fichaEstado.value = 'APROBADA';
 		global.utl.genCustomeToast(
 			ToastSeverityMessageEnum.SUCCESS,
 			'Ficha de Ingreso',
-			'Enviada a confirmación del Jefe de Terreno.'
+			'Ficha aprobada por RRHH.'
 		);
+		const avisoInduccion = avisoInduccionIrl(aprob?.data);
+		if (avisoInduccion) global.utl.genCustomeToast(avisoInduccion.severidad, 'Inducción de seguridad', avisoInduccion.mensaje);
 		await router.push({ name: 'SipoFichaIngresoHistorial' });
 	} catch (err: any) {
-		const msg = err?.response?.data?.message || err?.response?.data?.detail || 'No se pudo enviar la ficha.';
+		const msg = err?.response?.data?.message || err?.response?.data?.detail || 'No se pudo aprobar la ficha.';
 		global.utl.genCustomeToast(ToastSeverityMessageEnum.ERROR, 'Ficha de Ingreso', String(msg));
 	} finally {
 		saving.value = false;
@@ -2290,6 +2419,14 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 	form.seccion1.jefeUserId = ficha.jefe_user_id || null;
 	form.seccion1.jefeNombre = ficha.jefe_nombre || null;
 	form.seccion1.jefeCorreo = ficha.jefe_correo || null;
+	datosTerreno.razonSocial =
+		ccLabel(ficha.razon_social_id, ficha.razon_social_nombre) ||
+		ficha.razon_social_nombre ||
+		ficha.razon_social_id ||
+		'';
+	datosTerreno.centroCosto = ccLabel(ficha.centro_costo_id, ficha.centro_costo_nombre);
+	datosTerreno.jefe = personaLabel(ficha.jefe_nombre, ficha.jefe_correo || ficha.correo_admin_obra);
+	datosTerreno.aviso = '';
 	await loadJefes();
 
 	form.seccion2.nombres = ficha.nombres || '';
@@ -2339,6 +2476,12 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 		ficha.metodo_pago ||
 		null;
 	form.seccion2.numeroCuentaBancaria = ficha.numero_cuenta || '';
+	form.seccion2.emergenciaNombre = ficha.emergencia_nombre || '';
+	form.seccion2.emergenciaParentesco = ficha.emergencia_parentesco || '';
+	// Un número que no sea celular (de antes de pedirlo con 569) queda vacío para escribirlo de nuevo.
+	form.seccion2.emergenciaTelefono = digitosCelular(ficha.emergencia_telefono) ?? '';
+	form.seccion2.tallaOverol = ficha.talla_overol || null;
+	form.seccion2.numeroCalzado = ficha.numero_calzado == null ? null : Number(ficha.numero_calzado);
 
 	form.seccion3.sueldoLiquido =
 		ficha.sueldo_liquido != null ? Number(ficha.sueldo_liquido) : null;
@@ -2372,7 +2515,7 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 			];
 		}
 	}
-	form.seccion3.horario = horarioValue;
+	form.seccion3.horario = ensureHorarioOption(HORARIO_FIJO) || horarioValue;
 	form.seccion3.observaciones = ficha.observaciones || '';
 
 	if (form.seccion3.tipoContrato === 'Obra o Faena') {
@@ -2388,7 +2531,7 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 	applyExistingDocMeta(ficha);
 	onSueldoChange(form.seccion3.sueldoLiquido);
 	fichaEstado.value = String(ficha.estado || '');
-	if (isSupervisor.value) {
+	if (esVistaTerreno.value) {
 		if (
 			fichaEstado.value === 'PENDIENTE_RRHH'
 			|| fichaEstado.value === 'PENDIENTE_JEFE_TERRENO'
@@ -2399,7 +2542,7 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 		} else if (editingId.value) {
 			paso.value = 'enlace';
 		} else {
-			paso.value = 'supervisor';
+			paso.value = 'inicial';
 		}
 		return;
 	}
@@ -2412,6 +2555,66 @@ const fillFormFromFicha = async (ficha: Record<string, any>) => {
 		paso.value = 'rrhh';
 	} else if (editingId.value) {
 		paso.value = 'enlace';
+	}
+};
+
+const ccLabel = (id?: string | null, nombre?: string | null) => {
+	const code = String(id || '').trim();
+	const name = String(nombre || '').trim();
+	if (code && name) return `${code} — ${name}`;
+	return code || name;
+};
+
+const personaLabel = (nombre?: string | null, correo?: string | null) => {
+	const n = String(nombre || '').trim();
+	const c = String(correo || '').trim();
+	if (n && c) return `${n} (${c})`;
+	return n || c;
+};
+
+const loadContextoJefe = async () => {
+	try {
+		const res = await SipoFichasService.getContextoJefeTerreno();
+		if (Number(res?.status) !== 200 || !res.data) throw new Error('sin contexto');
+		const ctx: SipoContextoJefeTerreno = res.data;
+		datosTerreno.razonSocial = ctx.cc_valido
+			? ccLabel(ctx.razon_social_id, ctx.razon_social_nombre)
+			: '';
+		datosTerreno.centroCosto = ctx.cc_valido
+			? ccLabel(ctx.centro_costo_id, ctx.centro_costo_nombre)
+			: '';
+		datosTerreno.jefe = ctx.jefe_label || ctx.jefe_correo;
+		datosTerreno.aviso = ctx.cc_valido ? '' : ctx.mensaje;
+
+		form.seccion1.razonSocial = ctx.cc_valido ? ctx.razon_social_id || null : null;
+		form.seccion1.centroCosto = ctx.cc_valido ? ctx.centro_costo_id || null : null;
+		form.seccion1.descripcionCentroCosto = ctx.cc_valido ? ctx.centro_costo_id || null : null;
+		form.seccion1.jefeUserId = ctx.jefe_user_id || null;
+		form.seccion1.jefeNombre = ctx.jefe_nombre || null;
+		form.seccion1.jefeCorreo = ctx.jefe_correo || null;
+		form.seccion1.correoJefeDirecto = ctx.jefe_correo || '';
+		form.seccion1.correoAdminObra = ctx.jefe_correo || '';
+
+		if (ctx.cc_valido && ctx.razon_social_id) {
+			await loadCargosYObras(ctx.razon_social_id);
+			await loadHorariosEmpresa(ctx.razon_social_id);
+		} else {
+			cargos.value = [];
+			form.seccion1.cargo = null;
+			form.seccion3.sueldoLiquido = null;
+		}
+	} catch {
+		datosTerreno.aviso = 'No se pudo obtener tu centro de costo desde SAP. RRHH lo completará.';
+		cargos.value = [];
+	}
+};
+
+const loadRangosSueldo = async () => {
+	try {
+		const res = await SipoFichasService.getRangosSueldo();
+		rangosSueldo.value = Number(res?.status) === 200 && Array.isArray(res.data) ? res.data : [];
+	} catch {
+		rangosSueldo.value = [];
 	}
 };
 
@@ -2447,8 +2650,19 @@ const loadFichaForEdit = async () => {
 			if (data?.estado === 'PENDIENTE_RRHH') {
 				await fillFormFromFicha(data);
 				detenerPollFicha();
-				if (!isSupervisor.value) {
+				if (esVistaTerreno.value) {
+					global.utl.genCustomeToast(
+						ToastSeverityMessageEnum.SUCCESS,
+						'Ficha de Ingreso',
+						'El colaborador completó sus datos. Solo falta que RRHH apruebe la ficha.'
+					);
+				} else {
 					paso.value = 'rrhh';
+					global.utl.genCustomeToast(
+						ToastSeverityMessageEnum.SUCCESS,
+						'Ficha de Ingreso',
+						'El colaborador envió sus datos. Completa los datos de RRHH.'
+					);
 				}
 			}
 		}, 5000);
@@ -2462,11 +2676,13 @@ onMounted(async () => {
 		await Promise.all([
 			loadEmpresas(EXTERNAL_CODE_PAIS_GRUPO_2),
 			loadCandidatoMaestros(),
+			loadRangosSueldo(),
 		]);
 		if (isEditMode.value) {
 			await loadFichaForEdit();
 		} else {
 			form.seccion3.cuentaGasto = resolveDefaultCuentaGasto();
+			if (isJefeTerreno.value) await loadContextoJefe();
 		}
 	} catch {
 		global.utl.genToast(global.tstType.SERVER_ERROR);
@@ -2585,6 +2801,21 @@ onMounted(async () => {
 
 .word-break-all {
 	word-break: break-all;
+}
+
+.ficha-fieldset-readonly {
+	pointer-events: none;
+	opacity: 0.92;
+	user-select: none;
+}
+
+.ficha-fieldset-readonly :deep(.p-disabled),
+.ficha-fieldset-readonly :deep(.p-inputtext),
+.ficha-fieldset-readonly :deep(.p-dropdown),
+.ficha-fieldset-readonly :deep(.p-calendar),
+.ficha-fieldset-readonly :deep(.p-inputnumber),
+.ficha-fieldset-readonly :deep(.p-inputtextarea) {
+	cursor: default;
 }
 
 .telefono-input-group {

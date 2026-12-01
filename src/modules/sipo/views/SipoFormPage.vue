@@ -134,6 +134,20 @@
 								</FormGroup>
 
 								<FormGroup
+									v-if="detail?.builder_empresa_nombre"
+									customClass="field col-12 md:col-6 lg:col-3"
+								>
+									<template #label>
+										<span class="font-bold text-sm">Empresa Builder</span>
+									</template>
+									<InputText
+										:modelValue="detail.builder_empresa_nombre"
+										class="w-full"
+										disabled
+									/>
+								</FormGroup>
+
+								<FormGroup
 									:control="form.controls.adm"
 									:showRequiredMark="false"
 									customClass="field col-12 md:col-6 lg:col-3"
@@ -351,6 +365,27 @@
 						</FormGroup>
 
 						<FormGroup
+							v-if="empresasBuilder.length > 1"
+							customClass="field col-12 md:col-6 lg:col-3"
+						>
+							<template #label>
+								<span class="font-bold text-sm">(*) Empresa Builder</span>
+							</template>
+							<Dropdown
+								v-model="builderEmpresaId"
+								:options="empresasBuilder"
+								optionLabel="nombre"
+								optionValue="id"
+								filter
+								placeholder="Seleccionar empresa"
+								class="w-full"
+								:class="{ 'p-invalid': builderEmpresaError }"
+								:loading="loadingEmpresasBuilder"
+							/>
+							<small v-if="builderEmpresaError" class="p-error">Seleccione la empresa de Builder</small>
+						</FormGroup>
+
+						<FormGroup
 							:control="form.controls.adm"
 							:showRequiredMark="false"
 							customClass="field col-12 md:col-6 lg:col-3"
@@ -483,7 +518,10 @@ const savingUbicacion = ref(false);
 const canSubmit = ref(true);
 const activeTab = ref(0);
 const seleccionadosPanelRef = ref<InstanceType<typeof SipoTrabajadoresSeleccionados> | null>(null);
-const empresas = ref<SipoMaestroEmpresa[]>([]);
+const empresasBuilder = ref<{ id: string; nombre: string; rut: string }[]>([]);
+const builderEmpresaId = ref<string | null>(null);
+const builderEmpresaError = ref(false);
+const loadingEmpresasBuilder = ref(false);
 const selectedPais = ref(EXTERNAL_CODE_PAIS_GRUPO_2);
 const ubicaciones = ref<{ external_code: string; nombre: string }[]>([]);
 const cargos = ref<{ external_code: string; nombre: string }[]>([]);
@@ -646,6 +684,7 @@ const onEmpresaChange = async () => {
 	form.set('cc', null);
 	form.set('nombre_cc', null);
 	form.set('ubicacion', null);
+	resetEmpresasBuilder();
 	if (isCreate.value) {
 		selectedPais.value = EXTERNAL_CODE_PAIS_GRUPO_2;
 	}
@@ -663,12 +702,43 @@ const onUnidadChange = () => {
 	form.set('nombre_dep', null);
 	form.set('cc', null);
 	form.set('nombre_cc', null);
+	resetEmpresasBuilder();
 };
 
 const onDepartamentoChange = () => {
 	form.set('nombre_dep', selectedDepartamento.value?.nombre ?? null);
 	form.set('cc', null);
 	form.set('nombre_cc', null);
+	resetEmpresasBuilder();
+};
+
+const resetEmpresasBuilder = () => {
+	empresasBuilder.value = [];
+	builderEmpresaId.value = null;
+	builderEmpresaError.value = false;
+};
+
+const loadEmpresasBuilder = async () => {
+	const rut = form.get('rut');
+	const uni = form.get('uni');
+	const dep = form.get('dep');
+	const cc = form.get('cc');
+	if (!rut || !uni || !dep || !cc) {
+		resetEmpresasBuilder();
+		return;
+	}
+	loadingEmpresasBuilder.value = true;
+	try {
+		const response = await SipoService.getEmpresasBuilder({ rut, uni, dep, cc });
+		const list = Number(response?.status) === 200 && Array.isArray(response.data) ? response.data : [];
+		empresasBuilder.value = list;
+		builderEmpresaId.value = list.length === 1 ? list[0].id : null;
+		builderEmpresaError.value = false;
+	} catch {
+		resetEmpresasBuilder();
+	} finally {
+		loadingEmpresasBuilder.value = false;
+	}
 };
 
 const onCentroChange = () => {
@@ -676,6 +746,7 @@ const onCentroChange = () => {
 		(c) => c.external_code === form.controls.cc.value
 	);
 	form.set('nombre_cc', centro?.nombre ?? null);
+	void loadEmpresasBuilder();
 };
 
 const buildPayload = (): SipoObraWritePayload => ({
@@ -691,6 +762,7 @@ const buildPayload = (): SipoObraWritePayload => ({
 	cf_rrhh_sip_as: form.get('asistente'),
 	cf_rrhh_sip_ubicacion: form.get('ubicacion'),
 	external_code_pais: isCreate.value ? EXTERNAL_CODE_PAIS_GRUPO_2 : selectedPais.value,
+	builder_empresa_id: builderEmpresaId.value,
 });
 
 const empresaTieneRutaObra = (
@@ -868,7 +940,8 @@ const savePayload = async () => {
 };
 
 const submit = async () => {
-	if (!form.validateAll()) {
+	builderEmpresaError.value = empresasBuilder.value.length > 1 && !builderEmpresaId.value;
+	if (!form.validateAll() || builderEmpresaError.value) {
 		global.utl.genToast(global.tstType.FORM_ERROR);
 		return;
 	}

@@ -132,6 +132,8 @@ export interface SipoObraDetail extends SipoObraListItem {
 	candidatos_count?: number;
 	candidatos_seleccionados_count?: number;
 	historial?: SipoHistorialEstadoItem[];
+	builder_empresa_id?: string | null;
+	builder_empresa_nombre?: string | null;
 }
 
 export interface SipoObraWritePayload {
@@ -147,6 +149,7 @@ export interface SipoObraWritePayload {
 	cf_rrhh_sip_as: string;
 	cf_rrhh_sip_ubicacion: string;
 	external_code_pais?: string;
+	builder_empresa_id?: string | null;
 }
 
 export const CANDIDATO_SELECCION_NINGUNO = 0;
@@ -410,3 +413,27 @@ export interface SipoUsuarioUpdatePayload {
 	empresas_meta?: Record<string, string>;
 	centros_meta?: Record<string, { nombre?: string; empresa_rut?: string }>;
 }
+
+/**
+ * Datos de la ficha que pide la inducción de seguridad (IRL): la entrega de EPP (hoja 7) solo pide talla de overol y
+ * número de calzado. Deben calzar con TALLAS_OVEROL, CALZADO_MIN y CALZADO_MAX de sipo_back/sipo/models_ficha.py.
+ */
+export const TALLAS_OVEROL_OPTIONS = ['XS', 'S', 'M', 'L', 'XL', 'XXL', 'XXXL'].map((talla) => ({
+	label: talla,
+	value: talla,
+}));
+export const NUMEROS_CALZADO_OPTIONS = Array.from({ length: 48 - 34 + 1 }, (_, i) => 34 + i).map((numero) => ({
+	label: String(numero),
+	value: numero,
+}));
+/** Los 8 dígitos que siguen al 569 de un celular chileno, o null si no lo es. Misma regla que el servidor
+ * (`digitos_celular` en services/ficha_induccion.py) y que la plataforma de inducciones, que muestra «+56 9 XXXX XXXX». */
+export const digitosCelular = (valor: unknown): string | null => {
+	let d = String(valor ?? '').replace(/\D/g, '').replace(/^0+/, '');
+	if (/^56\d{8,9}$/.test(d)) d = d.slice(2);
+	if (/^9\d{8}$/.test(d)) return d.slice(1);
+	if (/^[3-9]\d{7}$/.test(d)) return d;
+	return null;
+};
+/** El celular de emergencia se escribe como el de la persona: los 8 dígitos que siguen al 569. */
+export const telefonoEmergenciaValido = (valor: unknown) => /^\d{8}$/.test(String(valor ?? '').trim());

@@ -22,6 +22,14 @@
 				</div>
 				<h2>Información enviada</h2>
 				<p>Tus datos y documentos ya fueron recibidos por Recursos Humanos. Puedes cerrar esta ventana.</p>
+				<div v-if="induccionPorCorreo" class="portal-induccion">
+					<h3>Tu inducción de seguridad</h3>
+					<p>
+						Cuando Recursos Humanos apruebe tu ficha, te llegará un correo<template v-if="form.email_personal">
+						a <strong>{{ form.email_personal }}</strong></template> con el enlace a tu inducción de seguridad. La puedes hacer
+						desde tu teléfono, por partes, antes de tu primer día en la obra.
+					</p>
+				</div>
 			</div>
 			<div v-else-if="resumen?.bloqueado" class="p-3">Este enlace ya no está disponible.</div>
 			<form v-else class="grid formgrid" @submit.prevent="guardar">
@@ -55,7 +63,11 @@
 				</div>
 				<div class="field col-12 md:col-4">
 					<label>(*) Fecha de Nacimiento</label>
-					<Calendar v-model="form.fecha_nacimiento" dateFormat="dd-mm-yy" :maxDate="maxFechaNacimiento" :class="fc('fecha_nacimiento')" showIcon @date-select="calcEdad" />
+					<SipoFechaNacimientoCalendar
+						v-model="form.fecha_nacimiento"
+						:inputClass="fc('fecha_nacimiento')"
+						@update:modelValue="calcEdad"
+					/>
 					<small class="text-color-secondary">Solo mayores de 18 años</small>
 				</div>
 				<div class="field col-12 md:col-4">
@@ -146,6 +158,40 @@
 					<InputText v-model="form.numero_cuenta" :class="fc('numero_cuenta')" />
 				</div>
 
+				<div class="col-12 mt-4 mb-2">
+					<h3 class="text-base m-0">Contacto de emergencia</h3>
+					<small class="text-color-secondary">Va en tu inducción de seguridad.</small>
+				</div>
+				<div class="field col-12 md:col-4">
+					<label>(*) ¿A quién avisamos en una emergencia?</label>
+					<InputText v-model="form.emergencia_nombre" maxlength="150" :class="fc('emergencia_nombre')" />
+				</div>
+				<div class="field col-12 md:col-4">
+					<label>Parentesco</label>
+					<InputText v-model="form.emergencia_parentesco" maxlength="50" placeholder="Ej.: esposa, hijo, hermana" class="w-full" />
+				</div>
+				<div class="field col-12 md:col-4">
+					<label>(*) Su celular</label>
+					<InputGroup>
+						<InputGroupAddon>569</InputGroupAddon>
+						<InputText v-model="emergenciaLocal" maxlength="8" inputmode="numeric" :class="fc('emergencia_telefono')" />
+					</InputGroup>
+					<small v-if="fieldErrors.emergencia_telefono" class="p-error">{{ fieldErrors.emergencia_telefono }}</small>
+				</div>
+
+				<div class="col-12 mt-4 mb-2">
+					<h3 class="text-base m-0">Tallas para tu ropa de trabajo</h3>
+					<small class="text-color-secondary">Con esto bodega prepara tu equipo de protección antes de que llegues.</small>
+				</div>
+				<div class="field col-12 md:col-4">
+					<label>(*) Talla de overol</label>
+					<Dropdown v-model="form.talla_overol" :options="TALLAS_OVEROL_OPTIONS" optionLabel="label" optionValue="value" placeholder="Seleccionar" :class="fc('talla_overol')" />
+				</div>
+				<div class="field col-12 md:col-4">
+					<label>(*) Número de calzado</label>
+					<Dropdown v-model="form.numero_calzado" :options="NUMEROS_CALZADO_OPTIONS" optionLabel="label" optionValue="value" placeholder="Seleccionar" :class="fc('numero_calzado')" />
+				</div>
+
 				<div class="col-12 mt-4 mb-2"><h3 class="text-base m-0">Documentos a adjuntar</h3></div>
 				<div v-for="doc in documentos" :key="doc.key" class="field col-12 md:col-6 portal-doc">
 					<label>{{ doc.label }}</label>
@@ -168,10 +214,19 @@
 import { computed, onMounted, reactive, ref, toRaw } from 'vue';
 import { useRoute } from 'vue-router';
 import { SipoService } from '../services/SipoService';
-import { GENERO_OPTIONS, TRATAMIENTO_OPTIONS, normalizeGeneroValue } from '../sipoConstants';
+import {
+	GENERO_OPTIONS,
+	NUMEROS_CALZADO_OPTIONS,
+	TALLAS_OVEROL_OPTIONS,
+	TRATAMIENTO_OPTIONS,
+	digitosCelular,
+	normalizeGeneroValue,
+	telefonoEmergenciaValido,
+} from '../sipoConstants';
 import { formatPersonName } from '../utils/parseCedulaAnverso';
 import { filterRutInput, formatRut, isValidRut } from '../../../utils/formatRut';
 import SipoQrScannerModal, { type CedulaData } from '../components/SipoQrScannerModal.vue';
+import SipoFechaNacimientoCalendar from '../components/SipoFechaNacimientoCalendar.vue';
 import logoGrupoFlesan from '../../../assets/img/logo_grupo_flesan.png';
 
 const route = useRoute();
@@ -182,9 +237,14 @@ const enviado = ref(false);
 const scanner = ref(false);
 const errorCarga = ref('');
 const resumen = ref<Record<string, any> | null>(null);
+/** La plataforma de inducciones (IRL) está conectada: al enviar la ficha se avisa que el enlace a la inducción de seguridad
+ * llegará por correo cuando RRHH la apruebe (es la única entrada de la persona; el portal no la abre). */
+const induccionPorCorreo = ref(false);
 const catalogos = reactive<Record<string, any[]>>({});
 const fieldErrors = reactive<Record<string, string>>({});
 const telefonoLocal = ref('');
+/** Celular de emergencia: los 8 dígitos que siguen al 569, como el celular de la persona. */
+const emergenciaLocal = ref('');
 const docExistente = reactive<Record<string, boolean>>({});
 const files = reactive<Record<string, File | null>>({});
 const jubiladoOptions = [
@@ -226,6 +286,10 @@ const form = reactive<Record<string, any>>({
 	metodo_pago: null,
 	banco: null,
 	numero_cuenta: '',
+	emergencia_nombre: '',
+	emergencia_parentesco: '',
+	talla_overol: null,
+	numero_calzado: null as number | null,
 });
 
 const maxFechaNacimiento = computed(() => {
@@ -366,11 +430,18 @@ const validar = () => {
 		['metodo_pago', form.metodo_pago],
 		['banco', form.banco],
 		['numero_cuenta', form.numero_cuenta],
+		['emergencia_nombre', form.emergencia_nombre],
+		['emergencia_telefono', emergenciaLocal.value],
+		['talla_overol', form.talla_overol],
+		['numero_calzado', form.numero_calzado],
 	];
 	for (const [key, value] of requeridos) {
 		if (value === null || value === undefined || String(value).trim() === '') {
 			fieldErrors[key] = 'Campo obligatorio';
 		}
+	}
+	if (emergenciaLocal.value && !telefonoEmergenciaValido(emergenciaLocal.value)) {
+		fieldErrors.emergencia_telefono = 'Son los 8 dígitos que siguen al 569.';
 	}
 	if (showNacionalidadExt.value && !form.nacionalidad_ext) {
 		fieldErrors.nacionalidad_ext = 'Campo obligatorio';
@@ -430,6 +501,11 @@ const guardar = async () => {
 		fd.append('metodo_pago', String(labelOf(catalogos.metodos_pago, form.metodo_pago)));
 		fd.append('banco', String(labelOf(catalogos.bancos, form.banco)));
 		fd.append('numero_cuenta', form.numero_cuenta);
+		fd.append('emergencia_nombre', String(form.emergencia_nombre || '').trim());
+		fd.append('emergencia_parentesco', String(form.emergencia_parentesco || '').trim());
+		fd.append('emergencia_telefono', emergenciaLocal.value ? `569${emergenciaLocal.value}` : '');
+		fd.append('talla_overol', String(form.talla_overol || ''));
+		fd.append('numero_calzado', form.numero_calzado == null ? '' : String(form.numero_calzado));
 		for (const [key, file] of Object.entries(files)) {
 			const raw = file ? toRaw(file) : null;
 			if (raw) fd.append(key, raw, raw.name);
@@ -452,6 +528,9 @@ const cargar = async () => {
 	try {
 		const response = await SipoService.getPortalCandidato(token);
 		resumen.value = response.data;
+		induccionPorCorreo.value = Boolean(response.data?.induccion_por_correo);
+		// Ficha ya enviada (vuelve con el mismo enlace): se muestra el envío.
+		if (response.data?.estado === 'COMPLETADO') enviado.value = true;
 		Object.assign(catalogos, response.data?.catalogos || {});
 		Object.assign(docExistente, response.data?.documentos || {});
 		const datos = response.data?.datos || {};
@@ -480,6 +559,12 @@ const cargar = async () => {
 		form.metodo_pago = datos.metodo_pago || null;
 		form.banco = datos.banco || null;
 		form.numero_cuenta = datos.numero_cuenta || '';
+		form.emergencia_nombre = datos.emergencia_nombre || '';
+		form.emergencia_parentesco = datos.emergencia_parentesco || '';
+		// Un número que no sea celular (de antes de pedirlo con 569) queda vacío para escribirlo de nuevo.
+		emergenciaLocal.value = digitosCelular(datos.emergencia_telefono) ?? '';
+		form.talla_overol = datos.talla_overol || null;
+		form.numero_calzado = datos.numero_calzado == null ? null : Number(datos.numero_calzado);
 		const tel = String(datos.telefono || '');
 		telefonoLocal.value = tel.startsWith('569') ? tel.slice(3) : tel.replace(/\D/g, '').slice(-8);
 		if (datos.fecha_nacimiento) {
@@ -521,6 +606,22 @@ onMounted(cargar);
 	justify-content: center;
 	padding: 1.5rem;
 	padding-bottom: 12vh;
+}
+.portal-induccion {
+	margin-top: 1.75rem;
+	padding: 1.25rem;
+	border: 2px solid #c41230;
+	border-radius: 0.75rem;
+	text-align: left;
+}
+.portal-induccion h3 {
+	margin: 0 0 0.5rem;
+	font-size: 1.2rem;
+	color: #1f2328;
+}
+.portal-induccion p {
+	margin: 0 0 1rem;
+	font-size: 1rem;
 }
 .portal-ok {
 	text-align: center;

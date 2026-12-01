@@ -90,6 +90,7 @@ const filterSidebarItems = (source: SidebarItemInterface[]): SidebarItemInterfac
 				children: item.children.filter(
 					(child) =>
 						(!child.sipoRolAdminOnly || isAdmin.value) &&
+						!(child.ocultoSupervisor && isSupervisor.value) &&
 						!(child.ocultoJefeTerreno && isJefeTerreno.value) &&
 						!(child.ocultoUsuarioObra && isUsuarioObra.value)
 				),

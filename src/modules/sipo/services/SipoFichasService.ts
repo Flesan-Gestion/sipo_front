@@ -24,8 +24,41 @@ export interface SipoFichaListItem {
 	created_at?: string;
 }
 
+export interface SipoContextoJefeTerreno {
+	encontrado: boolean;
+	cc_valido: boolean;
+	jefe_user_id: string;
+	jefe_nombre: string;
+	jefe_correo: string;
+	jefe_label: string;
+	razon_social_id: string;
+	razon_social_nombre: string;
+	centro_costo_id: string;
+	centro_costo_nombre: string;
+	external_code_pais: string;
+	mensaje: string;
+}
+
+export interface SipoRangoSueldo {
+	id: number;
+	cargo: string;
+	sueldo: number;
+	actualizado_por?: string | null;
+	updated_at?: string | null;
+}
+
 export class SipoFichasService {
 	private static url = import.meta.env.APP_API_URL;
+
+	static async getContextoJefeTerreno(): Promise<ApiResponse<SipoContextoJefeTerreno>> {
+		const response = await axios.get(`${SipoFichasService.url}/sipo/fichas/contexto-jefe-terreno/`);
+		return response.data;
+	}
+
+	static async getRangosSueldo(): Promise<ApiResponse<SipoRangoSueldo[]>> {
+		const response = await axios.get(`${SipoFichasService.url}/sipo/fichas/rangos-sueldo/`);
+		return response.data;
+	}
 
 	static async list(
 		search?: string,
@@ -98,6 +131,21 @@ export class SipoFichasService {
 		const response = await axios.post(`${SipoFichasService.url}/sipo/fichas/${id}/rechazar/`, {
 			comentario,
 		});
+		return response.data;
+	}
+
+	/** Inducción de seguridad (plataforma IRL) de la ficha: avance y estado del enlace que se envió por correo. */
+	static async getInduccion(id: number): Promise<ApiResponse<Record<string, any>>> {
+		const response = await axios.get(`${SipoFichasService.url}/sipo/fichas/${id}/induccion/`);
+		return response.data;
+	}
+
+	/** RRHH reenvía a la persona el correo con el enlace a su inducción de seguridad (IRL crea uno nuevo; el anterior deja de
+	 * servir). También sirve si el envío falló al aprobar la ficha. */
+	static async reenviarCorreoInduccion(
+		id: number
+	): Promise<ApiResponse<{ enviado: boolean; correo: string; error: string | null }>> {
+		const response = await axios.post(`${SipoFichasService.url}/sipo/fichas/${id}/induccion/correo/`);
 		return response.data;
 	}
 

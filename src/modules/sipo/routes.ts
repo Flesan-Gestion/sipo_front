@@ -75,4 +75,14 @@ export const sipoRoutes: RouteRecordRaw[] = [
 		},
 		component: () => import('./views/SipoConfigCargosPage.vue'),
 	},
+	{
+		name: 'SipoConfigRangosSueldo',
+		path: 'config/rangos-sueldo',
+		meta: {
+			description: 'Sueldos por Cargo',
+			icon: 'pi-dollar',
+			sipoRolAdminOnly: true,
+		},
+		component: () => import('./views/SipoConfigRangosSueldoPage.vue'),
+	},
 ];

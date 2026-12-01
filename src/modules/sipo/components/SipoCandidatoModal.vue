@@ -113,7 +113,10 @@
 							</div>
 							<div class="field col-12 md:col-6">
 								<label class="text-sm">(*) Fecha de nacimiento</label>
-								<Calendar v-model="form.cf_rrhh_sip_obra_candidato_fecha_nacimiento" dateFormat="dd-mm-yy" showIcon :class="fc('cf_rrhh_sip_obra_candidato_fecha_nacimiento')" />
+								<SipoFechaNacimientoCalendar
+									v-model="form.cf_rrhh_sip_obra_candidato_fecha_nacimiento"
+									:inputClass="fc('cf_rrhh_sip_obra_candidato_fecha_nacimiento')"
+								/>
 							</div>
 							<div class="field col-12 md:col-6">
 								<label class="text-sm">(*) Estado civil</label>
@@ -399,7 +402,7 @@
 						</div>
 					</AccordionTab>
 
-					<AccordionTab header="2. CARGO, INGRESO Y CORREO (SUPERVISOR)">
+					<AccordionTab header="2. CARGO, INGRESO Y CORREO (JEFE DE TERRENO)">
 						<div class="grid formgrid">
 							<div class="field col-12 md:col-6">
 								<label class="text-sm">(*) Nombre del cargo</label>
@@ -500,6 +503,7 @@ import { formatMontoCl, parseMontoCl } from '../../../utils/formatters';
 import { SipoService } from '../services/SipoService';
 import { SipoFichasService, SipoFichaListItem } from '../services/SipoFichasService';
 import { mapFichaToCandidatoForm } from '../utils/mapFichaToCandidato';
+import SipoFechaNacimientoCalendar from './SipoFechaNacimientoCalendar.vue';
 import {
 	GENERO_OPTIONS,
 	resolveSueldoWarning,

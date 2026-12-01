@@ -45,17 +45,13 @@
 						<label class="font-semibold text-sm">Razón Social</label>
 						<InputText :modelValue="display(ficha.razon_social_nombre)" class="w-full" readonly />
 					</div>
-					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">Obra</label>
+					<div v-if="!esJefeTerreno" class="field col-12 md:col-6">
+						<label class="font-semibold text-sm">Ubicación</label>
 						<InputText :modelValue="display(ficha.obra)" class="w-full" readonly />
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">Centro de Costo</label>
 						<InputText :modelValue="centroCostoLabel" class="w-full" readonly />
-					</div>
-					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">Descripción Centro Costo</label>
-						<InputText :modelValue="display(ficha.centro_costo_nombre)" class="w-full" readonly />
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">Cargo</label>
@@ -66,16 +62,12 @@
 						<InputText :modelValue="formatFecha(ficha.fecha_ingreso)" class="w-full" readonly />
 					</div>
 					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">Jefe Directo</label>
+						<label class="font-semibold text-sm">Jefe de Terreno</label>
 						<InputText
 							:modelValue="jefeDirectoLabel"
 							class="w-full"
 							readonly
 						/>
-					</div>
-					<div class="field col-12 md:col-6">
-						<label class="font-semibold text-sm">Correo Jefe Directo</label>
-						<InputText :modelValue="display(ficha.correo_jefe_directo)" class="w-full" readonly />
 					</div>
 					<div class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">Correo Jefe de Terreno</label>
@@ -199,6 +191,22 @@
 						<label class="font-semibold text-sm">N° Cta. Bancaria</label>
 						<InputText :modelValue="display(ficha.numero_cuenta)" class="w-full" readonly />
 					</div>
+					<div class="field col-12 md:col-4">
+						<label class="font-semibold text-sm">Contacto de emergencia</label>
+						<InputText :modelValue="display(contactoEmergencia)" class="w-full" readonly />
+					</div>
+					<div class="field col-12 md:col-4">
+						<label class="font-semibold text-sm">Teléfono de emergencia</label>
+						<InputText :modelValue="display(ficha.emergencia_telefono)" class="w-full" readonly />
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">Talla de overol</label>
+						<InputText :modelValue="display(ficha.talla_overol)" class="w-full" readonly />
+					</div>
+					<div class="field col-12 md:col-2">
+						<label class="font-semibold text-sm">N° de calzado</label>
+						<InputText :modelValue="display(ficha.numero_calzado)" class="w-full" readonly />
+					</div>
 				</div>
 			</section>
 
@@ -209,7 +217,7 @@
 						<label class="font-semibold text-sm">Sueldo Líquido (NO costo empresa)</label>
 						<InputText :modelValue="formatMontoCl(ficha.sueldo_liquido)" class="w-full" readonly />
 					</div>
-					<div class="field col-12 md:col-6">
+					<div v-if="!esJefeTerreno" class="field col-12 md:col-6">
 						<label class="font-semibold text-sm">Cuenta de gasto</label>
 						<InputText :modelValue="display(ficha.cuenta_gasto)" class="w-full" readonly />
 					</div>
@@ -269,6 +277,8 @@
 					<Textarea :modelValue="display(ficha.observaciones)" rows="4" class="w-full" readonly autoResize />
 				</div>
 			</section>
+
+			<SipoFichaInduccion :fichaId="ficha.id ?? null" />
 		</div>
 
 		<template #footer>
@@ -316,9 +326,13 @@ import { computed, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import axios from 'axios';
 import { useGlobalStore } from '../../../store/global';
+import { useSecurityStore } from '../../../store/security';
+import { RolesEnum } from '../../../shared/enums/roles.enum';
 import { ToastSeverityMessageEnum } from '../../../shared/interfaces/toast-message.interface';
 import { formatMontoCl } from '../../../utils/formatters';
 import { SipoFichasService } from '../services/SipoFichasService';
+import SipoFichaInduccion from './SipoFichaInduccion.vue';
+import { avisoInduccionIrl } from '../utils/induccionIrl';
 import { GENERO_OPTIONS } from '../sipoConstants';
 import logoGrupoFicha from '../../../assets/img/logo_grupo_flesan.png';
 
@@ -335,7 +349,11 @@ const emit = defineEmits<{
 }>();
 
 const global = useGlobalStore();
+const security = useSecurityStore();
 const router = useRouter();
+const esJefeTerreno = computed(
+	() => Number(security.user?.sip_rol_id) === RolesEnum.JEFE_TERRENO
+);
 const loading = ref(false);
 const aprobando = ref(false);
 const retrocediendo = ref(false);
@@ -354,9 +372,7 @@ const display = (value: unknown) => {
 
 const jefeDirectoLabel = computed(() => {
 	const nombre = String(ficha.value?.jefe_nombre || '').trim();
-	const correo = String(ficha.value?.jefe_correo || '').trim();
-	if (nombre && correo) return `${nombre} (${correo})`;
-	return nombre || correo || '—';
+	return nombre || '—';
 });
 
 const centroCostoLabel = computed(() => {
@@ -397,6 +413,13 @@ const showNacionalidadExt = computed(() => {
 const isObraFaena = computed(
 	() => String(ficha.value?.tipo_contrato || '') === 'Obra o Faena'
 );
+
+/** Nombre de quien avisar, con el parentesco entre paréntesis si lo hay (como en el PDF de la ficha). */
+const contactoEmergencia = computed(() => {
+	const nombre = String(ficha.value?.emergencia_nombre || '').trim();
+	const parentesco = String(ficha.value?.emergencia_parentesco || '').trim();
+	return nombre && parentesco ? `${nombre} (${parentesco})` : nombre;
+});
 
 const isPlazoFijo = computed(
 	() => String(ficha.value?.tipo_contrato || '') === 'Plazo Fijo'
@@ -547,6 +570,8 @@ const onAprobar = () => {
 					'Aprobación',
 					`Ficha #${id} aprobada exitosamente por ${por}.`
 				);
+				const avisoInduccion = avisoInduccionIrl(res?.data);
+				if (avisoInduccion) global.utl.genCustomeToast(avisoInduccion.severidad, 'Inducción de seguridad', avisoInduccion.mensaje);
 				visibleProxy.value = false;
 				emit('aprobada');
 			} catch {
@@ -568,7 +593,7 @@ const onRetroceder = () => {
 	const id = props.fichaId;
 	global.utl.showConfirmation({
 		header: 'Retroceder aprobación',
-		message: `¿Retroceder la ficha #${id} a Pendiente Jefe de Terreno para volver a aprobarla?`,
+		message: `¿Retroceder la ficha #${id} a Pendiente RRHH para volver a aprobarla?`,
 		labelAccept: 'Sí, retroceder',
 		labelReject: 'Cancelar',
 		accept: async () => {
@@ -582,7 +607,7 @@ const onRetroceder = () => {
 				global.utl.genCustomeToast(
 					ToastSeverityMessageEnum.SUCCESS,
 					'Retroceso',
-					`Ficha #${id} regresó a Pendiente Jefe de Terreno.`
+					`Ficha #${id} regresó a Pendiente RRHH.`
 				);
 				emit('retrocedida');
 			} catch {
