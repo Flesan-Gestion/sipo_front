@@ -37,6 +37,7 @@ export interface SipoContextoJefeTerreno {
 	centro_costo_nombre: string;
 	external_code_pais: string;
 	mensaje: string;
+	cargos?: { external_code: string; nombre: string }[];
 }
 
 export interface SipoRangoSueldo {

@@ -1697,6 +1697,7 @@ const onRazonSocialChange = async () => {
 };
 
 const loadHorariosEmpresa = async (empresaId: string) => {
+	if (esVistaTerreno.value) return;
 	loadingHorarios.value = true;
 	try {
 		const response = await SipoConfigCargosService.getHorarios(empresaId);
@@ -2595,11 +2596,8 @@ const loadContextoJefe = async () => {
 		form.seccion1.correoJefeDirecto = ctx.jefe_correo || '';
 		form.seccion1.correoAdminObra = ctx.jefe_correo || '';
 
-		if (ctx.cc_valido && ctx.razon_social_id) {
-			await loadCargosYObras(ctx.razon_social_id);
-			await loadHorariosEmpresa(ctx.razon_social_id);
-		} else {
-			cargos.value = [];
+		cargos.value = ctx.cc_valido ? ctx.cargos ?? [] : [];
+		if (!ctx.cc_valido) {
 			form.seccion1.cargo = null;
 			form.seccion3.sueldoLiquido = null;
 		}
