@@ -518,6 +518,7 @@ const savingUbicacion = ref(false);
 const canSubmit = ref(true);
 const activeTab = ref(0);
 const seleccionadosPanelRef = ref<InstanceType<typeof SipoTrabajadoresSeleccionados> | null>(null);
+const empresas = ref<SipoMaestroEmpresa[]>([]);
 const empresasBuilder = ref<{ id: string; nombre: string; rut: string }[]>([]);
 const builderEmpresaId = ref<string | null>(null);
 const builderEmpresaError = ref(false);
