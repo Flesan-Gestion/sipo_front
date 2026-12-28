@@ -280,6 +280,24 @@ export class SipoService {
 		return response.data;
 	}
 
+	static async verificarRut(rut: string): Promise<ApiResponse<{ valido: boolean }>> {
+		const response = await axios.get(`${SipoService.url}/sipo/candidatos/verificar-rut/`, {
+			params: { rut },
+		});
+		return response.data;
+	}
+
+	static async verificarRutPortal(
+		token: string,
+		rut: string
+	): Promise<ApiResponse<{ valido: boolean }>> {
+		const response = await axios.get(
+			`${SipoService.url}/sipo/public/ficha/${token}/verificar-rut/`,
+			{ params: { rut } }
+		);
+		return response.data;
+	}
+
 	static async validarRut(
 		rut: string,
 		sipId?: number

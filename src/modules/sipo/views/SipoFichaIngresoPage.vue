@@ -337,15 +337,26 @@
 					</div>
 					<div class="field col-12 md:col-4">
 						<label class="font-semibold text-sm">(*) RUT</label>
-						<InputText
-							v-model="form.seccion2.rut"
-							:class="fc('rut', rutWarning)"
-							maxlength="13"
-							placeholder="12.345.678-9"
-							@input="onRutInput"
-							@blur="onRutBlur"
-						/>
-						<small v-if="rutWarning" class="p-error block">{{ rutWarning }}</small>
+						<InputGroup class="w-full">
+							<InputText
+								v-model="form.seccion2.rut"
+								:class="fc('rut', rutWarning || rutCheckError)"
+								maxlength="13"
+								placeholder="12.345.678-9"
+								@input="onRutInput"
+								@blur="onRutBlur"
+							/>
+							<Button
+								v-if="!esVistaTerreno"
+								icon="pi pi-check"
+								severity="success"
+								:loading="checkingRut"
+								:disabled="checkingRut || !String(form.seccion2.rut || '').trim()"
+								@click="verificarListaNegra()"
+							/>
+						</InputGroup>
+						<small v-if="rutCheckError" class="p-error block">{{ rutCheckError }}</small>
+						<small v-else-if="rutWarning" class="p-error block">{{ rutWarning }}</small>
 					</div>
 					<div class="field col-12 md:col-4">
 						<label class="font-semibold text-sm">(*) Género</label>
@@ -759,6 +770,13 @@ import {
 	ToastSeverityMessageEnum,
 } from '../../../shared/interfaces/toast-message.interface';
 import { formatRut, filterRutInput, isValidRut } from '../../../utils/formatRut';
+import {
+	MSG_LISTA_NEGRA_CHECK,
+	MSG_RUT_INVALIDO_CHECK,
+	MSG_RUT_NO_VERIFICADO,
+	MSG_RUT_VALIDADO,
+	esDetalleListaNegra,
+} from '../utils/listaNegra';
 import { SipoService } from '../services/SipoService';
 import {
 	SipoContextoJefeTerreno,
@@ -868,6 +886,9 @@ const jefesOptions = ref<{ user_id: string; nombre: string; correo: string; labe
 const saving = ref(false);
 const sueldoError = ref('');
 const rutWarning = ref('');
+const rutCheckError = ref('');
+const checkingRut = ref(false);
+const rutBloqueado = ref(false);
 const telefonoLocal = ref('');
 const uploadingDoc = ref<DocKey | null>(null);
 const docFiles = reactive<Partial<Record<DocKey, File>>>({});
@@ -1001,6 +1022,7 @@ const isSavingBlocked = computed(
 		saving.value ||
 		Boolean(sueldoError.value) ||
 		Boolean(rutWarning.value) ||
+		rutBloqueado.value ||
 		Object.values(emailErrors).some(Boolean) ||
 		Object.values(validatingEmail).some(Boolean)
 );
@@ -1370,6 +1392,8 @@ const onCedulaScanned = async (data: CedulaData) => {
 	form.seccion2.fechaNacimiento = null;
 	form.seccion2.edad = null;
 	rutWarning.value = '';
+	rutCheckError.value = '';
+	rutBloqueado.value = false;
 
 	const filled: string[] = [];
 
@@ -1458,6 +1482,71 @@ const onRutInput = (event: Event) => {
 	const target = event.target as HTMLInputElement;
 	form.seccion2.rut = filterRutInput(target.value);
 	rutWarning.value = '';
+	rutCheckError.value = '';
+	rutBloqueado.value = false;
+};
+
+const verificarListaNegra = async (avisarOk = true): Promise<boolean> => {
+	const raw = String(form.seccion2.rut || '').trim();
+	const formatted = formatRut(raw);
+	if (!raw || !isValidRut(formatted)) {
+		rutCheckError.value = MSG_RUT_INVALIDO_CHECK;
+		return false;
+	}
+	form.seccion2.rut = formatted;
+	checkingRut.value = true;
+	rutBloqueado.value = false;
+	rutCheckError.value = '';
+	try {
+		const response = await SipoService.verificarRut(formatted);
+		if (response?.data?.valido === false) {
+			rutBloqueado.value = true;
+			useToastStore().show({
+				severity: ToastSeverityMessageEnum.ERROR,
+				summary: 'Error',
+				detail: MSG_LISTA_NEGRA_CHECK,
+				life: 5000,
+				group: ToastGroupEnum.TOP_RIGHT,
+			});
+			return false;
+		}
+		if (response?.data?.valido === true) {
+			if (avisarOk) {
+				useToastStore().show({
+					severity: ToastSeverityMessageEnum.SUCCESS,
+					summary: 'Validación',
+					detail: MSG_RUT_VALIDADO,
+					life: 4500,
+					group: ToastGroupEnum.TOP_RIGHT,
+				});
+			}
+			return true;
+		}
+		return false;
+	} catch (error: any) {
+		const detail = String(error?.response?.data?.detail || error?.response?.data?.message || '');
+		if (detail && esDetalleListaNegra(detail)) {
+			rutBloqueado.value = true;
+			useToastStore().show({
+				severity: ToastSeverityMessageEnum.ERROR,
+				summary: 'Error',
+				detail: MSG_LISTA_NEGRA_CHECK,
+				life: 5000,
+				group: ToastGroupEnum.TOP_RIGHT,
+			});
+			return false;
+		}
+		useToastStore().show({
+			severity: ToastSeverityMessageEnum.WARN,
+			summary: 'Verificación',
+			detail: detail || MSG_RUT_NO_VERIFICADO,
+			life: 4500,
+			group: ToastGroupEnum.TOP_RIGHT,
+		});
+		return false;
+	} finally {
+		checkingRut.value = false;
+	}
 };
 
 const onRutBlur = async () => {
@@ -2218,6 +2307,7 @@ const aprobarFichaRrhh = async () => {
 			global.utl.genCustomeToast(ToastSeverityMessageEnum.WARN, 'Ficha de Ingreso', rutWarning.value);
 			return;
 		}
+		if (!(await verificarListaNegra(false))) return;
 	}
 	saving.value = true;
 	global.utl.showLoader();
@@ -2243,8 +2333,12 @@ const aprobarFichaRrhh = async () => {
 		if (avisoInduccion) global.utl.genCustomeToast(avisoInduccion.severidad, 'Inducción de seguridad', avisoInduccion.mensaje);
 		await router.push({ name: 'SipoFichaIngresoHistorial' });
 	} catch (err: any) {
-		const msg = err?.response?.data?.message || err?.response?.data?.detail || 'No se pudo aprobar la ficha.';
-		global.utl.genCustomeToast(ToastSeverityMessageEnum.ERROR, 'Ficha de Ingreso', String(msg));
+		const msg = err?.response?.data?.message || err?.response?.data?.detail || err?.response?.data?.rut?.[0] || 'No se pudo aprobar la ficha.';
+		global.utl.genCustomeToast(
+			ToastSeverityMessageEnum.ERROR,
+			'Ficha de Ingreso',
+			esDetalleListaNegra(String(msg)) ? MSG_LISTA_NEGRA_CHECK : String(msg)
+		);
 	} finally {
 		saving.value = false;
 		global.utl.hiddenLoader();
@@ -2275,6 +2369,7 @@ const onSave = async () => {
 			);
 			return;
 		}
+		if (!(await verificarListaNegra(false))) return;
 	}
 
 	saving.value = true;
@@ -2304,9 +2399,14 @@ const onSave = async () => {
 		const msg =
 			err?.response?.data?.message ||
 			err?.response?.data?.detail ||
+			err?.response?.data?.rut?.[0] ||
 			err?.response?.data?.data?.non_field_errors?.[0] ||
 			'No se pudo guardar la ficha.';
-		global.utl.genCustomeToast(ToastSeverityMessageEnum.ERROR, 'Ficha de Ingreso', String(msg));
+		global.utl.genCustomeToast(
+			ToastSeverityMessageEnum.ERROR,
+			'Ficha de Ingreso',
+			esDetalleListaNegra(String(msg)) ? MSG_LISTA_NEGRA_CHECK : String(msg)
+		);
 	} finally {
 		saving.value = false;
 		global.utl.hiddenLoader();

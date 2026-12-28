@@ -50,8 +50,19 @@
 				</div>
 				<div class="field col-12 md:col-4">
 					<label>(*) RUT</label>
-					<InputText v-model="form.rut" maxlength="13" :class="fc('rut')" @blur="onRutBlur" />
+					<InputGroup>
+						<InputText v-model="form.rut" maxlength="13" :class="fc('rut')" @input="onRutInput" @blur="onRutBlur" />
+						<Button
+							type="button"
+							icon="pi pi-check"
+							severity="success"
+							:loading="checkingRut"
+							:disabled="checkingRut || !String(form.rut || '').trim()"
+							@click="verificarListaNegra()"
+						/>
+					</InputGroup>
 					<small v-if="fieldErrors.rut" class="p-error">{{ fieldErrors.rut }}</small>
+					<small v-else-if="rutValidado" class="text-green-600">{{ MSG_RUT_VALIDADO }}</small>
 				</div>
 				<div class="field col-12 md:col-4">
 					<label>(*) Género</label>
@@ -225,6 +236,13 @@ import {
 } from '../sipoConstants';
 import { formatPersonName } from '../utils/parseCedulaAnverso';
 import { filterRutInput, formatRut, isValidRut } from '../../../utils/formatRut';
+import {
+	MSG_LISTA_NEGRA_CHECK,
+	MSG_RUT_INVALIDO_CHECK,
+	MSG_RUT_NO_VERIFICADO,
+	MSG_RUT_VALIDADO,
+	esDetalleListaNegra,
+} from '../utils/listaNegra';
 import SipoQrScannerModal, { type CedulaData } from '../components/SipoQrScannerModal.vue';
 import SipoFechaNacimientoCalendar from '../components/SipoFechaNacimientoCalendar.vue';
 import logoGrupoFlesan from '../../../assets/img/logo_grupo_flesan.png';
@@ -233,6 +251,9 @@ const route = useRoute();
 const token = String(route.params.token || '');
 const loading = ref(true);
 const saving = ref(false);
+const checkingRut = ref(false);
+const rutBloqueado = ref(false);
+const rutValidado = ref(false);
 const enviado = ref(false);
 const scanner = ref(false);
 const errorCarga = ref('');
@@ -329,8 +350,46 @@ const onRegionChange = () => {
 	form.ciudad = null;
 	form.comuna = null;
 };
+const onRutInput = () => {
+	fieldErrors.rut = '';
+	rutBloqueado.value = false;
+	rutValidado.value = false;
+};
 const onRutBlur = () => {
 	form.rut = formatRut(filterRutInput(String(form.rut || '')));
+};
+const verificarListaNegra = async (avisarOk = true): Promise<boolean> => {
+	const formatted = formatRut(filterRutInput(String(form.rut || '')));
+	form.rut = formatted;
+	if (!formatted || !isValidRut(formatted)) {
+		fieldErrors.rut = MSG_RUT_INVALIDO_CHECK;
+		return false;
+	}
+	checkingRut.value = true;
+	rutBloqueado.value = false;
+	rutValidado.value = false;
+	fieldErrors.rut = '';
+	try {
+		const response = await SipoService.verificarRutPortal(token, formatted);
+		if (response?.data?.valido === false) {
+			rutBloqueado.value = true;
+			fieldErrors.rut = MSG_LISTA_NEGRA_CHECK;
+			return false;
+		}
+		if (response?.data?.valido === true) {
+			rutValidado.value = avisarOk;
+			return true;
+		}
+		fieldErrors.rut = MSG_RUT_NO_VERIFICADO;
+		return false;
+	} catch (err: any) {
+		const detail = String(err?.response?.data?.detail || '');
+		fieldErrors.rut = detail && esDetalleListaNegra(detail) ? MSG_LISTA_NEGRA_CHECK : detail || MSG_RUT_NO_VERIFICADO;
+		rutBloqueado.value = Boolean(detail && esDetalleListaNegra(detail));
+		return false;
+	} finally {
+		checkingRut.value = false;
+	}
 };
 const onFile = (key: string, event: Event) => {
 	const input = event.target as HTMLInputElement;
@@ -447,6 +506,7 @@ const validar = () => {
 		fieldErrors.nacionalidad_ext = 'Campo obligatorio';
 	}
 	if (form.rut && !isValidRut(String(form.rut))) fieldErrors.rut = 'RUT inválido.';
+	if (rutBloqueado.value) fieldErrors.rut = MSG_LISTA_NEGRA_CHECK;
 	if (form.edad != null && Number(form.edad) < 18) fieldErrors.edad = 'Debe ser mayor de 18 años.';
 	for (const doc of documentos) {
 		if (doc.required && !files[doc.key] && !docExistente[doc.key]) {
@@ -459,6 +519,7 @@ const validar = () => {
 const guardar = async () => {
 	if (!validar()) return;
 	form.rut = formatRut(String(form.rut || ''));
+	if (!(await verificarListaNegra(false))) return;
 	saving.value = true;
 	errorCarga.value = '';
 	try {
@@ -517,7 +578,10 @@ const guardar = async () => {
 		}
 		enviado.value = true;
 	} catch (err: any) {
-		errorCarga.value = err?.response?.data?.detail || 'No se pudo enviar la información.';
+		const detail = String(err?.response?.data?.detail || err?.response?.data?.rut?.[0] || '');
+		errorCarga.value = detail && esDetalleListaNegra(detail)
+			? MSG_LISTA_NEGRA_CHECK
+			: detail || 'No se pudo enviar la información.';
 	} finally {
 		saving.value = false;
 	}

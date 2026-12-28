@@ -101,15 +101,26 @@
 							</div>
 							<div class="field col-12 md:col-6">
 								<label class="text-sm">(*) RUT</label>
-								<InputText
-									v-model="form.cf_rrhh_sip_obra_candidato_rut"
-									class="w-full"
-									:class="{ 'p-invalid': rutWarning || fieldErrors.cf_rrhh_sip_obra_candidato_rut }"
-									maxlength="13"
-									@input="onRutInput"
-									@blur="onRutBlur"
-								/>
-								<small v-if="rutWarning" class="p-error block">{{ rutWarning }}</small>
+								<InputGroup class="w-full">
+									<InputText
+										v-model="form.cf_rrhh_sip_obra_candidato_rut"
+										class="w-full"
+										:class="{ 'p-invalid': rutWarning || rutCheckError || fieldErrors.cf_rrhh_sip_obra_candidato_rut }"
+										maxlength="13"
+										@input="onRutInput"
+										@blur="onRutBlur"
+									/>
+									<Button
+										v-if="!readOnly"
+										icon="pi pi-check"
+										severity="success"
+										:loading="checkingRut"
+										:disabled="checkingRut || !String(form.cf_rrhh_sip_obra_candidato_rut || '').trim()"
+										@click="verificarListaNegra()"
+									/>
+								</InputGroup>
+								<small v-if="rutCheckError" class="p-error block">{{ rutCheckError }}</small>
+								<small v-else-if="rutWarning" class="p-error block">{{ rutWarning }}</small>
 							</div>
 							<div class="field col-12 md:col-6">
 								<label class="text-sm">(*) Fecha de nacimiento</label>
@@ -499,6 +510,13 @@ import { useGlobalStore } from '../../../store/global';
 import { ToastGroupEnum, ToastSeverityMessageEnum } from '../../../shared/interfaces/toast-message.interface';
 import { useToastStore } from '../../../store/toast';
 import { formatRut, filterRutInput, isValidRut } from '../../../utils/formatRut';
+import {
+	MSG_LISTA_NEGRA_CHECK,
+	MSG_RUT_INVALIDO_CHECK,
+	MSG_RUT_NO_VERIFICADO,
+	MSG_RUT_VALIDADO,
+	esDetalleListaNegra,
+} from '../utils/listaNegra';
 import { formatMontoCl, parseMontoCl } from '../../../utils/formatters';
 import { SipoService } from '../services/SipoService';
 import { SipoFichasService, SipoFichaListItem } from '../services/SipoFichasService';
@@ -553,6 +571,9 @@ const isValidatingEmail = ref(false);
 const telefonoLocal = ref('');
 const TELEFONO_PREFIX = '569';
 const rutWarning = ref('');
+const rutCheckError = ref('');
+const checkingRut = ref(false);
+const rutBloqueado = ref(false);
 const fechaTerminoHitoError = ref('');
 const plazoFijoError = ref('');
 const editingId = ref<string | null>(null);
@@ -1144,6 +1165,9 @@ const resetForm = () => {
 	isValidatingEmail.value = false;
 	telefonoLocal.value = '';
 	rutWarning.value = '';
+	rutCheckError.value = '';
+	checkingRut.value = false;
+	rutBloqueado.value = false;
 	fechaTerminoHitoError.value = '';
 	plazoFijoError.value = '';
 	reintegrarRut.value = null;
@@ -1365,6 +1389,71 @@ const onRutInput = (event: Event) => {
 	const target = event.target as HTMLInputElement;
 	form.cf_rrhh_sip_obra_candidato_rut = filterRutInput(target.value);
 	rutWarning.value = '';
+	rutCheckError.value = '';
+	rutBloqueado.value = false;
+};
+
+const verificarListaNegra = async (avisarOk = true): Promise<boolean> => {
+	const raw = String(form.cf_rrhh_sip_obra_candidato_rut || '').trim();
+	const formatted = formatRut(raw);
+	if (!raw || !isValidRut(formatted)) {
+		rutCheckError.value = MSG_RUT_INVALIDO_CHECK;
+		return false;
+	}
+	form.cf_rrhh_sip_obra_candidato_rut = formatted;
+	checkingRut.value = true;
+	rutBloqueado.value = false;
+	rutCheckError.value = '';
+	try {
+		const response = await SipoService.verificarRut(formatted);
+		if (response?.data?.valido === false) {
+			rutBloqueado.value = true;
+			useToastStore().show({
+				severity: ToastSeverityMessageEnum.ERROR,
+				summary: 'Error',
+				detail: MSG_LISTA_NEGRA_CHECK,
+				life: 5000,
+				group: ToastGroupEnum.TOP_RIGHT,
+			});
+			return false;
+		}
+		if (response?.data?.valido === true) {
+			if (avisarOk) {
+				useToastStore().show({
+					severity: ToastSeverityMessageEnum.SUCCESS,
+					summary: 'Validación',
+					detail: MSG_RUT_VALIDADO,
+					life: 4500,
+					group: ToastGroupEnum.TOP_RIGHT,
+				});
+			}
+			return true;
+		}
+		return false;
+	} catch (error: any) {
+		const detail = String(error?.response?.data?.detail || error?.response?.data?.message || '');
+		if (detail && esDetalleListaNegra(detail)) {
+			rutBloqueado.value = true;
+			useToastStore().show({
+				severity: ToastSeverityMessageEnum.ERROR,
+				summary: 'Error',
+				detail: MSG_LISTA_NEGRA_CHECK,
+				life: 5000,
+				group: ToastGroupEnum.TOP_RIGHT,
+			});
+			return false;
+		}
+		useToastStore().show({
+			severity: ToastSeverityMessageEnum.WARN,
+			summary: 'Verificación',
+			detail: detail || MSG_RUT_NO_VERIFICADO,
+			life: 4500,
+			group: ToastGroupEnum.TOP_RIGHT,
+		});
+		return false;
+	} finally {
+		checkingRut.value = false;
+	}
 };
 
 const showRutAlert = (message: string) => {
@@ -1543,6 +1632,17 @@ const submit = async () => {
 		return;
 	}
 	form.cf_rrhh_sip_obra_candidato_rut = rutFormatted;
+	if (rutBloqueado.value) {
+		useToastStore().show({
+			severity: ToastSeverityMessageEnum.ERROR,
+			summary: 'Error',
+			detail: MSG_LISTA_NEGRA_CHECK,
+			life: 5000,
+			group: ToastGroupEnum.TOP_RIGHT,
+		});
+		return;
+	}
+	if (!(await verificarListaNegra(false))) return;
 	try {
 		const rutCheck = await SipoService.validarRut(rutFormatted, props.sipId);
 		if (rutCheck?.status !== 200) {
@@ -1574,6 +1674,20 @@ const submit = async () => {
 			global.utl.genToast(global.tstType.REGISTER_SUCCESS);
 			visibleProxy.value = false;
 			emit('saved');
+			return;
+		}
+		const detail = String(
+			(response as any)?.detail || (response as any)?.data?.cf_rrhh_sip_obra_candidato_rut || ''
+		);
+		if (detail && esDetalleListaNegra(detail)) {
+			rutBloqueado.value = true;
+			useToastStore().show({
+				severity: ToastSeverityMessageEnum.ERROR,
+				summary: 'Error',
+				detail: MSG_LISTA_NEGRA_CHECK,
+				life: 5000,
+				group: ToastGroupEnum.TOP_RIGHT,
+			});
 			return;
 		}
 		global.utl.genToast(global.tstType.SERVER_ERROR);
