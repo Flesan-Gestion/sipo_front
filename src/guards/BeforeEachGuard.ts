@@ -64,6 +64,11 @@ const beforeEachGuard: NavigationGuardWithThis<undefined> = async (to, from, nex
         return;
     }
 
+    if (to.name === 'Users' || to.name === 'Home') {
+        next(homeForRol(rolId));
+        return;
+    }
+
     if (to.meta.sipoRolAdminOnly && Number(security.user?.sip_rol_id) !== RolesEnum.ADMIN) {
         global.utl.genToast(global.tstType.PERMISSION_DENIED);
         next(homeForRol(rolId));

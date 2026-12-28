@@ -59,7 +59,7 @@ import { useGlobalStore } from '../../../store/global';
 import { SipoPerfilRol } from '../sipoConstants';
 import { SipoUsuariosService } from '../services/SipoUsuariosService';
 
-const CORPORATE_DOMAINS = ['@flesan.cl', '@dls.cl', '@inexchile.com', '@dvc.cl'];
+const CORPORATE_DOMAINS = ['@flesan.cl', '@inexchile.com', '@dvc.cl', '@atleticocolina.cl', '@cambiemoschile.cl'];
 
 const props = defineProps<{
 	visible: boolean;

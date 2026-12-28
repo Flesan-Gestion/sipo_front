@@ -12,7 +12,7 @@
 				<label class="font-bold text-sm">(*) Tipo candidato</label>
 				<Dropdown
 					v-model="tipoCandidato"
-					:options="TIPO_CANDIDATO_OPTIONS"
+					:options="tipoCandidatoOptions"
 					optionLabel="label"
 					optionValue="value"
 					placeholder="Seleccionar"
@@ -507,6 +507,8 @@
 <script lang="ts" setup>
 import { computed, onUnmounted, reactive, ref, watch } from 'vue';
 import { useGlobalStore } from '../../../store/global';
+import { useSecurityStore } from '../../../store/security';
+import { RolesEnum } from '../../../shared/enums/roles.enum';
 import { ToastGroupEnum, ToastSeverityMessageEnum } from '../../../shared/interfaces/toast-message.interface';
 import { useToastStore } from '../../../store/toast';
 import { formatRut, filterRutInput, isValidRut } from '../../../utils/formatRut';
@@ -548,6 +550,12 @@ const emit = defineEmits<{
 }>();
 
 const global = useGlobalStore();
+const security = useSecurityStore();
+const tipoCandidatoOptions = computed(() => {
+	const rol = Number(security.user?.sip_rol_id);
+	if (rol === RolesEnum.ADMIN || rol === RolesEnum.RRHH) return TIPO_CANDIDATO_OPTIONS;
+	return TIPO_CANDIDATO_OPTIONS.filter((item) => item.value !== 'ficha');
+});
 const tipoCandidato = ref<'nuevo' | 'reintegrar' | 'ficha'>('nuevo');
 const reintegrarRut = ref<string | null>(null);
 const reintegrarItems = ref<SipoReintegrarItem[]>([]);

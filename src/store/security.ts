@@ -22,7 +22,7 @@ interface TokenUserPayload {
     roles?: Array<{ rol?: { nombre?: string } }>;
 }
 
-const CORP_DOMAINS = ['@flesan.cl', '@inexchile.com', '@dvc.cl', '@atleticocolina.cl'];
+const CORP_DOMAINS = ['@flesan.cl', '@inexchile.com', '@dvc.cl', '@atleticocolina.cl', '@cambiemoschile.cl'];
 
 function isCorporateEmail(email?: string | null): boolean {
     const normalized = (email || '').trim().toLowerCase();
